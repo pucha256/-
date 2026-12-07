@@ -1,0 +1,2220 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>เหมียวสตรีท 3D - วิ่งเก็บสินค้าในตลาด (เงินเฟ้อ & เงินฝืด ม.3)</title>
+  
+  <!-- Google Fonts: Kanit -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  
+  <!-- Tone.js 14.8.49 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+  <style>
+    * {
+      font-family: 'Kanit', sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #1e1b4b;
+      touch-action: none;
+    }
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+    }
+    /* Hybrid GIF Sprite Overlay */
+    #cat-gif-overlay {
+      position: absolute;
+      z-index: 10;
+      pointer-events: none;
+      transform-origin: bottom center;
+      will-change: transform, left, top, width, height, opacity;
+      filter: drop-shadow(0 6px 10px rgba(0,0,0,0.35));
+      display: none;
+    }
+    /* Glassmorphism Utilities */
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 2px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.25);
+    }
+    .glass-dark {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+    }
+    /* Custom Scrollbar for Review List */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(0, 0, 0, 0.05);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(99, 102, 241, 0.5);
+      border-radius: 999px;
+    }
+    /* Damage Flash Animation */
+    @keyframes damagePulse {
+      0% { opacity: 0.65; }
+      100% { opacity: 0; }
+    }
+    .damage-flash-active {
+      animation: damagePulse 0.4s ease-out forwards;
+    }
+    /* Button tactile press */
+    .btn-game {
+      transition: transform 0.1s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.1s ease;
+    }
+    .btn-game:active {
+      transform: translateY(3px) scale(0.97);
+    }
+  </style>
+</head>
+<body class="relative w-full h-full overflow-hidden">
+
+  <!-- 3D WebGL Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Hybrid GIF Cat Overlay -->
+  <img id="cat-gif-overlay" src="https://i.postimg.cc/mDjnyJGY/IMG-8167.gif" alt="เหมียวสตรีท">
+
+  <!-- Damage Red Screen Flash -->
+  <div id="damage-flash" class="fixed inset-0 bg-red-600 pointer-events-none opacity-0 z-20"></div>
+
+  <!-- ========================================================= -->
+  <!-- 1. MAIN MENU OVERLAY                                      -->
+  <!-- ========================================================= -->
+  <div id="menu-screen" class="fixed inset-0 z-30 flex items-center justify-center p-3 sm:p-6 bg-slate-900/35 backdrop-blur-[2px] overflow-y-auto">
+    <div class="glass-panel rounded-3xl max-w-2xl w-full p-5 sm:p-7 text-slate-800 relative my-auto">
+      
+      <!-- Top Badge & High Score -->
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <span class="px-3 py-1 rounded-full bg-indigo-600 text-white text-xs sm:text-sm font-bold tracking-wide shadow">
+          📚 สังคมศึกษาฯ ม.3 • เศรษฐศาสตร์
+        </span>
+        <div class="flex items-center gap-1.5 bg-amber-100 border border-amber-300 px-3 py-1 rounded-full text-amber-800 font-bold text-xs sm:text-sm">
+          <span>🏆 สถิติสูงสุด:</span>
+          <span id="menu-high-score" class="text-amber-600 text-base">0</span>
+        </div>
+      </div>
+
+      <!-- Title -->
+      <div class="text-center mb-3">
+        <h1 class="text-3xl sm:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 drop-shadow-sm leading-tight">
+          เหมียวสตรีท 3D
+        </h1>
+        <p class="text-sm sm:text-lg font-extrabold text-slate-700 mt-0.5">
+          วิ่งเก็บสินค้าในตลาด • ภารกิจ <span class="text-emerald-600">เงินเฟ้อ</span> & <span class="text-rose-600">เงินฝืด</span>
+        </p>
+      </div>
+
+      <!-- Stage Selection (2 Stages) -->
+      <div class="bg-white/75 rounded-2xl p-3 border border-slate-200 mb-3">
+        <div class="text-xs font-bold text-slate-500 uppercase mb-2">🏁 เลือกด่านการเรียนรู้</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button id="btn-stage-1" onclick="setStage(1)" class="btn-game py-2.5 px-3 rounded-xl font-bold text-sm flex flex-col items-center justify-center bg-emerald-600 text-white shadow-md ring-2 ring-emerald-300 cursor-pointer">
+            <span class="text-base font-black">📈 ด่าน 1 : เงินเฟ้อ</span>
+            <span class="text-[11px] font-medium opacity-90">✅ เก็บเงินเฟ้อ • 🚫 หลบเงินฝืด</span>
+          </button>
+          <button id="btn-stage-2" onclick="setStage(2)" class="btn-game py-2.5 px-3 rounded-xl font-bold text-sm flex flex-col items-center justify-center bg-slate-200 text-slate-700 hover:bg-slate-300 cursor-pointer">
+            <span class="text-base font-black">📉 ด่าน 2 : เงินฝืด</span>
+            <span class="text-[11px] font-medium opacity-80">✅ เก็บเงินฝืด • 🚫 หลบเงินเฟ้อ</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Speed / Difficulty Selection (3 Levels) -->
+      <div class="bg-white/75 rounded-2xl p-3 border border-slate-200 mb-3">
+        <div class="text-xs font-bold text-slate-500 uppercase mb-2">⚡ ระดับความเร็วในการวิ่ง (ยิ่งเร็วยิ่งท้าทาย)</div>
+        <div class="grid grid-cols-3 gap-2">
+          <button id="btn-diff-easy" onclick="setDifficulty('easy')" class="btn-game py-2 px-2 rounded-xl font-bold text-xs sm:text-sm flex flex-col items-center justify-center bg-teal-500 text-white shadow-md ring-2 ring-teal-300 cursor-pointer">
+            <span class="font-black">🐢 ง่าย (ช้า)</span>
+            <span class="text-[10px] opacity-90">อ่านสบาย</span>
+          </button>
+          <button id="btn-diff-medium" onclick="setDifficulty('medium')" class="btn-game py-2 px-2 rounded-xl font-bold text-xs sm:text-sm flex flex-col items-center justify-center bg-slate-200 text-slate-700 hover:bg-slate-300 cursor-pointer">
+            <span class="font-black">🐇 ปานกลาง</span>
+            <span class="text-[10px] opacity-80">ความเร็วพอดี</span>
+          </button>
+          <button id="btn-diff-hard" onclick="setDifficulty('hard')" class="btn-game py-2 px-2 rounded-xl font-bold text-xs sm:text-sm flex flex-col items-center justify-center bg-slate-200 text-slate-700 hover:bg-slate-300 cursor-pointer">
+            <span class="font-black">🐆 ยาก (เร็ว)</span>
+            <span class="text-[10px] opacity-80">ท้าทายสุดๆ</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Settings Grid: Theme & Mode -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+        <!-- Theme Selection -->
+        <div class="bg-white/70 rounded-2xl p-2.5 border border-slate-200">
+          <div class="text-xs font-bold text-slate-500 uppercase mb-1.5">🌆 บรรยากาศเมือง</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btn-theme-day" onclick="setTheme('day')" class="btn-game py-1.5 px-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 bg-sky-500 text-white shadow-md ring-2 ring-sky-300 cursor-pointer">
+              <span>☀️</span> กลางวัน
+            </button>
+            <button id="btn-theme-night" onclick="setTheme('night')" class="btn-game py-1.5 px-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 bg-slate-200 text-slate-700 hover:bg-slate-300 cursor-pointer">
+              <span>🌙</span> นีออน
+            </button>
+          </div>
+        </div>
+
+        <!-- Mode Selection -->
+        <div class="bg-white/70 rounded-2xl p-2.5 border border-slate-200">
+          <div class="text-xs font-bold text-slate-500 uppercase mb-1.5">🎮 โหมดการเล่น</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btn-mode-challenge" onclick="setGameMode('challenge')" class="btn-game py-1.5 px-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 bg-indigo-600 text-white shadow-md ring-2 ring-indigo-300 cursor-pointer">
+              <span>🔥</span> ท้าทาย
+            </button>
+            <button id="btn-mode-practice" onclick="setGameMode('practice')" class="btn-game py-1.5 px-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 bg-slate-200 text-slate-700 hover:bg-slate-300 cursor-pointer">
+              <span>🛡️</span> ฝึกหัด
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dynamic Stage Mission Box -->
+      <div class="bg-gradient-to-br from-slate-800 to-slate-900 text-white rounded-2xl p-3.5 mb-4 shadow-inner border border-slate-700">
+        <div class="flex items-center justify-between mb-1.5">
+          <span id="menu-mission-header" class="text-xs sm:text-sm font-bold text-amber-300">🎯 ภารกิจด่าน 1 : เงินเฟ้อ (เก็บครบ 10 ป้ายเพื่อผ่านด่าน!)</span>
+          <span id="mode-desc-badge" class="text-[11px] bg-indigo-500/40 border border-indigo-400 px-2 py-0.5 rounded-full text-indigo-200">โหมดท้าทาย</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs sm:text-sm">
+          <div class="bg-emerald-950/70 border border-emerald-500/50 rounded-xl p-2">
+            <div id="menu-collect-title" class="font-extrabold text-emerald-400">✅ วิ่งเก็บ : เงินเฟ้อ</div>
+            <p id="menu-collect-desc" class="text-emerald-100/90 mt-0.5 leading-snug text-xs">
+              สินค้าแพงขึ้นต่อเนื่อง เงินด้อยค่า ลูกหนี้ได้เปรียบ ขึ้นดอกเบี้ยแก้ปัญหา
+            </p>
+          </div>
+          <div class="bg-rose-950/70 border border-rose-500/50 rounded-xl p-2">
+            <div id="menu-dodge-title" class="font-extrabold text-rose-400">🚫 วิ่งหลบ : เงินฝืด</div>
+            <p id="menu-dodge-desc" class="text-rose-100/90 mt-0.5 leading-snug text-xs">
+              สินค้าถูกลงต่อเนื่อง สินค้าล้นตลาด กำลังซื้อหดตัว ลดดอกเบี้ยกระตุ้น
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Start Button -->
+      <button onclick="startGame()" class="btn-game w-full py-3 sm:py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-white font-black text-xl sm:text-2xl shadow-lg shadow-emerald-500/30 border-b-4 border-emerald-700 flex items-center justify-center gap-2 cursor-pointer">
+        <span id="btn-start-label">🚀 เริ่มวิ่ง ด่าน 1 : เงินเฟ้อ!</span>
+      </button>
+
+      <!-- Controls Hint -->
+      <div class="mt-3 text-center text-xs text-slate-600 font-medium flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+        <span>⌨️ <b>A / D / ลูกศร</b> สลับเลน</span>
+        <span>⬆️ <b>W / Space / ขึ้น</b> กระโดด</span>
+        <span>📱 <b>ปัดหน้าจอ</b> หรือกดปุ่มล่าง</span>
+        <span>⏸️ <b>P / Esc</b> พักเกม</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 2. IN-GAME HUD OVERLAY                                    -->
+  <!-- ========================================================= -->
+  <div id="hud-screen" class="fixed inset-0 z-20 pointer-events-none hidden flex flex-col justify-between p-3 sm:p-5">
+    
+    <!-- Top Section -->
+    <div class="w-full max-w-5xl mx-auto flex flex-col gap-2">
+      
+      <!-- Top Bar: Stats & Action Controls -->
+      <div class="flex items-start justify-between gap-2">
+        
+        <!-- Left: Score, High Score, Coins, Combo -->
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="glass-dark px-3.5 py-1.5 rounded-2xl text-white flex items-center gap-3">
+            <div>
+              <div class="text-[10px] text-slate-300 font-semibold uppercase leading-none">คะแนน</div>
+              <div id="hud-score" class="text-xl sm:text-2xl font-black text-amber-400 leading-tight">0</div>
+            </div>
+            <div class="h-7 w-[1px] bg-white/20"></div>
+            <div>
+              <div class="text-[10px] text-slate-300 font-semibold uppercase leading-none">สูงสุด</div>
+              <div id="hud-highscore" class="text-sm sm:text-base font-bold text-slate-200 leading-tight">0</div>
+            </div>
+            <div class="h-7 w-[1px] bg-white/20"></div>
+            <div class="flex items-center gap-1">
+              <span class="text-base">🪙</span>
+              <span id="hud-coins" class="text-base sm:text-lg font-extrabold text-yellow-300">0</span>
+            </div>
+          </div>
+
+          <!-- Combo Pill -->
+          <div id="hud-combo-box" class="hidden glass-dark px-3 py-1.5 rounded-2xl border-amber-400/60 bg-gradient-to-r from-amber-500/80 to-orange-600/80 text-white font-black text-sm sm:text-base shadow-lg">
+            🔥 COMBO x<span id="hud-combo">1</span>
+          </div>
+        </div>
+
+        <!-- Right: Hearts & Utility Buttons -->
+        <div class="flex flex-col sm:flex-row items-end sm:items-center gap-2 pointer-events-auto">
+          <!-- Hearts -->
+          <div class="glass-dark px-3 py-1.5 rounded-2xl flex items-center gap-1 text-lg sm:text-xl" id="hud-hearts">
+            <span>❤️</span><span>❤️</span><span>❤️</span>
+          </div>
+
+          <!-- Buttons: Mute, Camera, Pause -->
+          <div class="flex items-center gap-1.5">
+            <button onclick="toggleMute()" id="btn-mute" title="เปิด/ปิดเสียง" class="btn-game glass-dark w-10 h-10 rounded-xl flex items-center justify-center text-white text-lg hover:bg-slate-800 cursor-pointer">
+              🔊
+            </button>
+            <button onclick="cycleCamera()" id="btn-camera" title="สลับมุมกล้อง" class="btn-game glass-dark px-2.5 h-10 rounded-xl flex items-center justify-center gap-1 text-white text-xs sm:text-sm font-bold hover:bg-slate-800 cursor-pointer">
+              <span>🎥</span>
+              <span id="cam-label">มาตรฐาน</span>
+            </button>
+            <button onclick="togglePause()" title="หยุดชั่วคราว (P)" class="btn-game glass-dark px-2.5 h-10 rounded-xl flex items-center justify-center gap-1 text-white text-xs sm:text-sm font-bold hover:bg-slate-800 cursor-pointer">
+              <span>⏸️</span>
+              <span class="hidden sm:inline">พักเกม</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mission Reminder Bar -->
+      <div class="mx-auto glass-dark px-4 py-1.5 rounded-full flex flex-wrap items-center justify-center gap-2 text-xs sm:text-sm text-white shadow-md">
+        <span id="hud-stage-badge" class="px-2 py-0.5 rounded-full text-[11px] font-black bg-amber-500 text-slate-950">ด่าน 1: เงินเฟ้อ</span>
+        <span id="hud-collect-text" class="font-bold text-emerald-400">✅ เก็บ: เงินเฟ้อ</span>
+        <span class="text-slate-400">•</span>
+        <span id="hud-dodge-text" class="font-bold text-rose-400">🚫 หลบ: เงินฝืด</span>
+        <span id="hud-goal-progress" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white/15 text-amber-300">🎯 0/10</span>
+        <span id="hud-mode-badge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-500 text-white">โหมดท้าทาย</span>
+      </div>
+
+      <!-- Educational Toast Notification -->
+      <div id="edu-toast" class="mx-auto max-w-xl w-full transition-all duration-300 transform -translate-y-4 opacity-0 pointer-events-none">
+        <div id="edu-toast-card" class="rounded-2xl px-4 py-2.5 shadow-xl border-2 text-white backdrop-blur-md">
+          <div class="flex items-center justify-between gap-2">
+            <span id="edu-toast-title" class="font-black text-sm sm:text-base">✅ ถูกต้อง! เงินเฟ้อ</span>
+            <span id="edu-toast-cat" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-black/25">หมวดหมู่</span>
+          </div>
+          <p id="edu-toast-desc" class="text-xs sm:text-sm font-medium mt-0.5 leading-snug text-white/95">
+            คำอธิบายเหตุผล...
+          </p>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Bottom Mobile Touch Controls (1. สลับเลน 2. ขึ้น/กระโดด 3. ปัดหน้าจอ 4. พักเกม) -->
+    <div class="w-full max-w-xl mx-auto flex flex-col gap-2 pb-1 sm:pb-2 pointer-events-auto">
+      <!-- Top Row on Mobile Bar: 3. โหมดปัดหน้าจอ & 4. ปุ่มพักเกม -->
+      <div class="flex items-center justify-between gap-2 px-1">
+        <button id="btn-toggle-swipe" onclick="toggleSwipeControl()" class="btn-game flex-1 py-2 px-3 rounded-xl glass-dark border border-sky-400/50 text-sky-300 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow cursor-pointer">
+          <span>👆</span>
+          <span id="swipe-status-label">ปัดหน้าจอ: เปิดใช้งาน</span>
+        </button>
+        <button id="btn-mobile-pause" onclick="togglePause()" class="btn-game py-2 px-4 rounded-xl bg-slate-800/90 active:bg-slate-700 border border-amber-400/60 text-amber-300 font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow cursor-pointer">
+          <span>⏸️</span>
+          <span>พักเกม</span>
+        </button>
+      </div>
+
+      <!-- Main Row on Mobile Bar: 1. สลับเลนซ้าย-ขวา & 2. ขึ้น/กระโดด -->
+      <div class="flex items-stretch justify-between gap-2.5">
+        <button id="touch-left" class="btn-game flex-1 h-16 sm:h-18 rounded-2xl glass-dark active:bg-indigo-600/90 border-2 border-white/35 flex flex-col items-center justify-center text-white font-black shadow-lg cursor-pointer">
+          <span class="text-2xl leading-none">◀</span>
+          <span class="text-[11px] font-bold text-slate-200 mt-0.5">เลนซ้าย</span>
+        </button>
+        <button id="touch-jump" class="btn-game flex-[1.2] h-16 sm:h-18 rounded-2xl bg-gradient-to-t from-amber-500 to-yellow-400 active:from-amber-400 active:to-yellow-300 border-2 border-amber-100 flex flex-col items-center justify-center text-slate-950 font-black shadow-lg cursor-pointer">
+          <span class="text-2xl leading-none">▲</span>
+          <span class="text-xs sm:text-sm font-black mt-0.5">ขึ้น / กระโดด</span>
+        </button>
+        <button id="touch-right" class="btn-game flex-1 h-16 sm:h-18 rounded-2xl glass-dark active:bg-indigo-600/90 border-2 border-white/35 flex flex-col items-center justify-center text-white font-black shadow-lg cursor-pointer">
+          <span class="text-2xl leading-none">▶</span>
+          <span class="text-[11px] font-bold text-slate-200 mt-0.5">เลนขวา</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 3. PAUSE OVERLAY                                          -->
+  <!-- ========================================================= -->
+  <div id="pause-screen" class="fixed inset-0 z-40 hidden flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl max-w-sm w-full p-6 text-center text-slate-800">
+      <div class="text-5xl mb-2">⏸️</div>
+      <h2 class="text-2xl sm:text-3xl font-black text-slate-800 mb-1">พักเกมชั่วคราว</h2>
+      <p class="text-sm text-slate-600 mb-5">เตรียมพร้อมแล้วกดเล่นต่อได้เลย!</p>
+      
+      <div class="flex flex-col gap-3">
+        <button onclick="togglePause()" class="btn-game w-full py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-white font-extrabold text-lg shadow-md border-b-4 border-emerald-700 cursor-pointer">
+          ▶️ เล่นต่อ (Resume)
+        </button>
+        <button onclick="startGame()" class="btn-game w-full py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-white font-extrabold text-lg shadow-md border-b-4 border-amber-700 cursor-pointer">
+          🔄 เริ่มรอบใหม่
+        </button>
+        <button onclick="returnToMenu()" class="btn-game w-full py-3 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-extrabold text-lg shadow-sm cursor-pointer">
+          🏠 กลับหน้าหลัก
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 4. GAME OVER & STAGE CLEAR OVERLAY                        -->
+  <!-- ========================================================= -->
+  <div id="gameover-screen" class="fixed inset-0 z-40 hidden flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 backdrop-blur-md overflow-y-auto">
+    <div class="glass-panel rounded-3xl max-w-2xl w-full p-5 sm:p-7 text-slate-800 my-auto flex flex-col max-h-[92vh]">
+      
+      <!-- Header -->
+      <div class="text-center mb-3">
+        <div id="new-record-badge" class="hidden inline-block px-3 py-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 text-white font-black text-xs sm:text-sm shadow mb-1 animate-bounce">
+          🎉 ทำลายสถิติสูงสุดใหม่!
+        </div>
+        <h2 id="go-title" class="text-3xl sm:text-4xl font-black text-slate-800">จบการวิ่งรอบนี้!</h2>
+        <p id="go-subtitle" class="text-xs sm:text-sm text-slate-600 font-medium">สรุปผลการเรียนรู้เรื่อง เงินเฟ้อ และ เงินฝืด (ม.3)</p>
+      </div>
+
+      <!-- Summary Stats Cards -->
+      <div class="grid grid-cols-3 gap-2.5 sm:gap-4 mb-4">
+        <div class="bg-indigo-50 border-2 border-indigo-200 rounded-2xl p-2.5 sm:p-3 text-center">
+          <div class="text-xs font-bold text-indigo-500">คะแนนรวม</div>
+          <div id="go-score" class="text-xl sm:text-3xl font-black text-indigo-700">0</div>
+        </div>
+        <div class="bg-emerald-50 border-2 border-emerald-200 rounded-2xl p-2.5 sm:p-3 text-center">
+          <div id="go-correct-label" class="text-xs font-bold text-emerald-600">เก็บเป้าหมายถูก</div>
+          <div id="go-correct" class="text-xl sm:text-3xl font-black text-emerald-700">0</div>
+        </div>
+        <div class="bg-amber-50 border-2 border-amber-200 rounded-2xl p-2.5 sm:p-3 text-center">
+          <div class="text-xs font-bold text-amber-600">เหรียญทอง</div>
+          <div id="go-coins" class="text-xl sm:text-3xl font-black text-amber-600">0</div>
+        </div>
+      </div>
+
+      <!-- Knowledge Review Box -->
+      <div class="flex-1 min-h-0 flex flex-col bg-slate-100/90 rounded-2xl border border-slate-300 p-3 sm:p-4 mb-4">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="font-extrabold text-slate-800 text-sm sm:text-base flex items-center gap-1.5">
+            <span>📖 ทบทวนความรู้ที่เจอในรอบนี้</span>
+          </h3>
+          <span id="go-history-count" class="text-xs font-bold text-slate-500">0 รายการ</span>
+        </div>
+        
+        <div id="go-review-list" class="overflow-y-auto pr-1 space-y-2 max-h-52 sm:max-h-60">
+          <!-- Populated dynamically via JS -->
+        </div>
+      </div>
+
+      <!-- Action Buttons (Includes Next Stage button when Stage 1 is cleared) -->
+      <div id="go-buttons-grid" class="grid grid-cols-2 gap-3">
+        <button id="btn-next-stage" onclick="goToNextStage()" class="hidden col-span-2 btn-game py-3 sm:py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 hover:from-indigo-500 hover:to-pink-500 text-white font-black text-lg sm:text-xl shadow-lg border-b-4 border-indigo-800 cursor-pointer">
+          🚀 ไปต่อ ด่านที่ 2 : ด่านเงินฝืด!
+        </button>
+        <button onclick="startGame()" class="btn-game py-3 sm:py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white font-black text-base sm:text-lg shadow-lg border-b-4 border-emerald-700 cursor-pointer">
+          🔄 วิ่งด่านนี้อีกครั้ง
+        </button>
+        <button onclick="returnToMenu()" class="btn-game py-3 sm:py-3.5 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-black text-base sm:text-lg shadow-sm cursor-pointer">
+          🏠 กลับหน้าหลัก
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- GAME LOGIC & THREE.JS ENGINE                              -->
+  <!-- ========================================================= -->
+  <script>
+    // =========================================================================
+    // 1. คลังข้อมูลคำศัพท์/โจทย์ 50 รายการ (สั้น กระชับ 3-6 คำ อ่านทันในเสี้ยววินาที)
+    // =========================================================================
+    const KNOWLEDGE_BANK = [
+      // --- ฝ่ายเงินเฟ้อ (Inflation) 25 รายการ ---
+      { text: "ราคาสินค้าแพงขึ้นต่อเนื่อง", type: "inflation", category: "ความหมายเงินเฟ้อ", reason: "เงินเฟ้อ คือ ภาวะที่ระดับราคาสินค้าและบริการทั่วไปเพิ่มสูงขึ้นอย่างต่อเนื่อง" },
+      { text: "ค่าของเงินลดลง", type: "inflation", category: "ผลกระทบเงินเฟ้อ", reason: "เมื่อของแพงขึ้น เงินจำนวนเท่าเดิมจึงซื้อสินค้าได้ปริมาณน้อยลง" },
+      { text: "เงิน 100 บาทซื้อของได้น้อยลง", type: "inflation", category: "อำนาจซื้อลดลง", reason: "อำนาจซื้อของเงินลดต่ำลง เป็นลักษณะสำคัญของภาวะเงินเฟ้อ" },
+      { text: "กำลังซื้อสูง แต่สินค้าขาดตลาด", type: "inflation", category: "เงินเฟ้อด้านอุปสงค์", reason: "ความต้องการซื้อมากกว่าปริมาณสินค้า ทำให้ราคาถูกดันสูงขึ้น" },
+      { text: "ต้นทุนผลิตและขนส่งพุ่ง", type: "inflation", category: "เงินเฟ้อด้านต้นทุน", reason: "ราคาวัตถุดิบหรือน้ำมันแพง ผู้ผลิตจึงต้องปรับขึ้นราคาสินค้า" },
+      { text: "ลูกหนี้ได้เปรียบ", type: "inflation", category: "ผู้ได้เปรียบเงินเฟ้อ", reason: "เงินที่ลูกหนี้นำมาใช้คืนมีค่าและอำนาจซื้อลดลงกว่าตอนที่กู้ยืมมา" },
+      { text: "เจ้าหนี้เสียเปรียบ", type: "inflation", category: "ผู้เสียเปรียบเงินเฟ้อ", reason: "เจ้าหนี้ได้รับเงินคืนในขณะที่เงินเสื่อมค่า ซื้อของได้น้อยลง" },
+      { text: "มนุษย์เงินเดือนเดือดร้อน", type: "inflation", category: "ผู้เสียเปรียบเงินเฟ้อ", reason: "ผู้มีรายได้ประจำเงินเดือนขึ้นไม่ทันราคาสินค้าและค่าครองชีพ" },
+      { text: "พ่อค้าได้กำไรมากขึ้น", type: "inflation", category: "ผู้ได้เปรียบเงินเฟ้อ", reason: "ผู้ขายสามารถปรับราคาสินค้าตามตลาดและขายสินค้าคงคลังได้กำไรเพิ่ม" },
+      { text: "ขึ้นอัตราดอกเบี้ยแก้ปัญหา", type: "inflation", category: "นโยบายการเงิน", reason: "ดอกเบี้ยสูงจูงใจให้คนออมเงินและลดการกู้ยืม ช่วยลดเงินในระบบ" },
+      { text: "ขายพันธบัตรดูดซับเงิน", type: "inflation", category: "นโยบายการเงิน", reason: "ธนาคารกลางขายพันธบัตรเพื่อดึงเงินส่วนเกินออกจากมือประชาชน" },
+      { text: "ลดรายจ่ายรัฐ เพิ่มภาษี", type: "inflation", category: "นโยบายการคลัง", reason: "นโยบายการคลังแบบหดตัวช่วยลดความร้อนแรงของการใช้จ่ายในตลาด" },
+      { text: "เงินมากเกินไป ไล่ซื้อของน้อย", type: "inflation", category: "นิยามเศรษฐศาสตร์", reason: "ปริมาณเงินหมุนเวียนในระบบมีมากเกินปริมาณสินค้าที่มีอยู่" },
+      { text: "น้ำมันแพง ดันค่าอาหารพุ่ง", type: "inflation", category: "ตัวอย่างชีวิตจริง", reason: "ต้นทุนพลังงานสูงขึ้นส่งผลให้ราคาสินค้าอุปโภคบริโภคแพงขึ้นตาม" },
+      { text: "เจ้าของที่ดินและทองได้กำไร", type: "inflation", category: "ผู้ได้เปรียบเงินเฟ้อ", reason: "ราคาสินทรัพย์แท้จริงมักปรับตัวสูงขึ้นตามภาวะเงินเฟ้อ" },
+      { text: "คนแห่กักตุนสินค้า", type: "inflation", category: "พฤติกรรมผู้บริโภค", reason: "คนกลัวของจะแพงขึ้นอีก จึงรีบนำเงินสดไปซื้อของเก็บไว้" },
+      { text: "ผู้รับบำนาญค่าครองชีพพุ่ง", type: "inflation", category: "ผู้เสียเปรียบเงินเฟ้อ", reason: "เงินบำนาญคงที่ แต่สินค้าแพงขึ้นทำให้ซื้อของจำเป็นได้น้อยลง" },
+      { text: "เงินเฟ้ออ่อนๆ กระตุ้นเศรษฐกิจ", type: "inflation", category: "ระดับเงินเฟ้อ", reason: "เงินเฟ้อไม่เกิน 5% จูงใจให้ผู้ผลิตขยายการลงทุนและจ้างงานเพิ่ม" },
+      { text: "เงินเฟ้อรุนแรง ทำเงินไร้ค่า", type: "inflation", category: "ระดับเงินเฟ้อ", reason: "ราคาสินค้าพุ่งหลายร้อยเปอร์เซ็นต์จนเงินตราแทบไม่มีความหมาย" },
+      { text: "คนฝากออมทรัพย์เสียเปรียบ", type: "inflation", category: "ผู้เสียเปรียบเงินเฟ้อ", reason: "ดอกเบี้ยเงินฝากต่ำกว่าอัตราเงินเฟ้อ ทำให้มูลค่าที่แท้จริงของเงินลดลง" },
+      { text: "ค่าแรงพุ่ง ดันราคาสินค้าขึ้น", type: "inflation", category: "เงินเฟ้อด้านต้นทุน", reason: "ต้นทุนค่าจ้างสูงขึ้น ทำให้ผู้ประกอบการต้องปรับราคาสินค้า" },
+      { text: "ภัยแล้งทำพืชผลขาดแคลนแพง", type: "inflation", category: "เงินเฟ้อด้านอุปทาน", reason: "สินค้าเกษตรมีน้อยแต่คนยังต้องกินต้องใช้ ราคาจึงพุ่งสูง" },
+      { text: "ดัชนีราคาผู้บริโภค (CPI) สูงขึ้น", type: "inflation", category: "ตัวชี้วัดเศรษฐกิจ", reason: "ค่า CPI สูงขึ้นสะท้อนว่าราคาสินค้าในตะกร้าครัวเรือนแพงขึ้น" },
+      { text: "รัฐตรึงราคาสินค้าจำเป็น", type: "inflation", category: "มาตรการรัฐ", reason: "เป็นการควบคุมไม่ให้ราคาสินค้าพื้นฐานปรับตัวสูงขึ้นเร็วเกินไป" },
+      { text: "เพิ่มเงินสดสำรองธนาคาร", type: "inflation", category: "นโยบายการเงิน", reason: "ทำให้ธนาคารพาณิชย์ปล่อยกู้ได้น้อยลง ปริมาณเงินในตลาดจึงลดลง" },
+
+      // --- ฝ่ายเงินฝืด (Deflation) 25 รายการ ---
+      { text: "ราคาสินค้าถูกลงต่อเนื่อง", type: "deflation", category: "ความหมายเงินฝืด", reason: "เงินฝืด คือ ภาวะที่ระดับราคาสินค้าและบริการทั่วไปลดต่ำลงเรื่อยๆ" },
+      { text: "ค่าของเงินสูงขึ้น แต่คนไม่มีเงิน", type: "deflation", category: "ลักษณะเงินฝืด", reason: "ของถูกลงจนเงินมีค่ามากขึ้น แต่ประชาชนขาดรายได้และกำลังซื้อ" },
+      { text: "สินค้าล้นตลาด ขายไม่ออก", type: "deflation", category: "สถานการณ์ตลาด", reason: "ปริมาณสินค้ามีมากกว่าความต้องการซื้อ ทำให้สินค้าค้างสต็อก" },
+      { text: "กำลังซื้อหดตัว เงินหายาก", type: "deflation", category: "สาเหตุเงินฝืด", reason: "ประชาชนประหยัดและไม่กล้าใช้จ่าย ทำให้เงินไม่หมุนเวียนในตลาด" },
+      { text: "โรงงานลดผลิต ปลดคนงาน", type: "deflation", category: "ผลกระทบเงินฝืด", reason: "เมื่อขายของไม่ได้ ธุรกิจจึงต้องลดต้นทุนด้วยการเลิกจ้างพนักงาน" },
+      { text: "อัตราว่างงานพุ่งสูง", type: "deflation", category: "ผลกระทบเงินฝืด", reason: "เศรษฐกิจซบเซา ธุรกิจปิดตัว ทำให้คนตกงานจำนวนมาก" },
+      { text: "เจ้าหนี้ได้เปรียบ", type: "deflation", category: "ผู้ได้เปรียบเงินฝืด", reason: "เงินที่ได้รับคืนมีค่าสูงขึ้น สามารถนำไปซื้อสินค้าได้มากกว่าเดิม" },
+      { text: "ลูกหนี้เสียเปรียบ", type: "deflation", category: "ผู้เสียเปรียบเงินฝืด", reason: "หาเงินมาใช้หนี้ได้ยากขึ้น และเงินที่คืนมีมูลค่าสูงกว่าตอนกู้" },
+      { text: "มนุษย์เงินเดือนได้เปรียบ", type: "deflation", category: "ผู้ได้เปรียบเงินฝืด", reason: "ผู้มีรายได้ประจำที่ยังมีงานทำ ซื้อสินค้าได้ถูกลงกว่าเดิม" },
+      { text: "พ่อค้าขาดทุน ลดราคาเซลล์", type: "deflation", category: "ผู้เสียเปรียบเงินฝืด", reason: "ผู้ผลิตต้องลดราคาขายต่ำกว่าทุนเพื่อระบายสินค้าที่ค้างสต็อก" },
+      { text: "ลดอัตราดอกเบี้ยกระตุ้น", type: "deflation", category: "นโยบายการเงิน", reason: "ดอกเบี้ยต่ำกระตุ้นให้คนกู้ยืมไปลงทุนและจับจ่ายใช้สอยมากขึ้น" },
+      { text: "ซื้อพันธบัตรอัดฉีดเงิน", type: "deflation", category: "นโยบายการเงิน", reason: "ธนาคารกลางซื้อพันธบัตรคืนเพื่อเพิ่มปริมาณเงินเข้าสู่ระบบ" },
+      { text: "รัฐเพิ่มงบลงทุน ลดภาษี", type: "deflation", category: "นโยบายการคลัง", reason: "นโยบายการคลังแบบขยายตัวช่วยสร้างงานและเพิ่มเงินในมือประชาชน" },
+      { text: "สินค้าล้น แต่เงินซื้อน้อย", type: "deflation", category: "นิยามเศรษฐศาสตร์", reason: "ปริมาณเงินหมุนเวียนในตลาดไม่เพียงพอกับปริมาณสินค้าที่มีอยู่" },
+      { text: "คนชะลอซื้อ รอของถูกอีก", type: "deflation", category: "วงจรเงินฝืด", reason: "เมื่อคนรอให้ราคาถูกลงอีก เศรษฐกิจยิ่งหยุดชะงักและซบเซาหนัก" },
+      { text: "เกษตรกรขาดทุน พืชผลราคาตก", type: "deflation", category: "ผู้เสียเปรียบเงินฝืด", reason: "ราคาขายผลผลิตตกต่ำมาก ไม่คุ้มค่าปุ๋ยและค่าแรง" },
+      { text: "คนถือเงินสดได้เปรียบ", type: "deflation", category: "ผู้ได้เปรียบเงินฝืด", reason: "ยิ่งถือเงินสดไว้ ยิ่งซื้อสินค้าได้มากขึ้นเพราะราคาของลดลง" },
+      { text: "รัฐแจกเงินกระตุ้นใช้จ่าย", type: "deflation", category: "มาตรการกระตุ้น", reason: "เป็นการเพิ่มกำลังซื้อเร่งด่วนเพื่อให้เกิดการหมุนเวียนในตลาด" },
+      { text: "ตลาดเงียบเหงา ป้ายลดกระหน่ำ", type: "deflation", category: "บรรยากาศตลาด", reason: "ผู้บริโภคขาดความเชื่อมั่นทางเศรษฐกิจ จึงเก็บเงินไว้ไม่กล้าซื้อ" },
+      { text: "ลดเงินสดสำรองธนาคาร", type: "deflation", category: "นโยบายการเงิน", reason: "ช่วยให้ธนาคารพาณิชย์มีเงินปล่อยสินเชื่อกระตุ้นเศรษฐกิจมากขึ้น" },
+      { text: "เงินออมมีอำนาจซื้อเพิ่มขึ้น", type: "deflation", category: "ผลต่อการออม", reason: "เพราะราคาสินค้าลดลง เงินออมก้อนเดิมจึงซื้อของได้มากกว่าเดิม" },
+      { text: "ธุรกิจชะลอการลงทุนใหม่", type: "deflation", category: "ผลกระทบธุรกิจ", reason: "ผู้ประกอบการไม่มั่นใจว่าจะมีลูกค้ามาซื้อสินค้าหรือไม่" },
+      { text: "เศรษฐกิจซบเซา ถดถอย", type: "deflation", category: "ภาวะเศรษฐกิจ", reason: "เงินฝืดที่ยืดเยื้อทำให้ GDP หดตัวและเศรษฐกิจซบเซาต่อเนื่อง" },
+      { text: "รัฐสร้างโครงสร้างพื้นฐานจ้างงาน", type: "deflation", category: "นโยบายการคลัง", reason: "การจ้างงานภาครัฐช่วยให้ประชาชนมีรายได้กลับมาจับจ่ายในตลาด" },
+      { text: "ดัชนีราคาผู้บริโภค (CPI) ติดลบ", type: "deflation", category: "ตัวชี้วัดเศรษฐกิจ", reason: "ค่า CPI ที่ลดลงต่ำกว่าปีก่อนสะท้อนว่าราคาสินค้าโดยรวมถูกลง" }
+    ];
+
+    // =========================================================================
+    // 2. SOUND ENGINE (TONE.JS SYNTHESIZER)
+    // =========================================================================
+    class SoundEngine {
+      constructor() {
+        this.initialized = false;
+        this.muted = false;
+      }
+
+      async init() {
+        if (this.initialized) return;
+        try {
+          await Tone.start();
+          this.synth = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: "triangle" },
+            envelope: { attack: 0.01, decay: 0.15, sustain: 0.05, release: 0.2 }
+          }).toDestination();
+          this.synth.volume.value = -8;
+
+          this.noiseSynth = new Tone.NoiseSynth({
+            noise: { type: "brown" },
+            envelope: { attack: 0.005, decay: 0.25, sustain: 0 }
+          }).toDestination();
+          this.noiseSynth.volume.value = -10;
+
+          this.initialized = true;
+        } catch (e) {
+          console.warn("Audio init skipped:", e);
+        }
+      }
+
+      playJump() {
+        if (this.muted || !this.initialized) return;
+        const now = Tone.now();
+        this.synth.triggerAttackRelease("C4", "16n", now);
+        this.synth.triggerAttackRelease("G4", "16n", now + 0.06);
+      }
+
+      playLane() {
+        if (this.muted || !this.initialized) return;
+        this.synth.triggerAttackRelease("E4", "32n");
+      }
+
+      playCoin() {
+        if (this.muted || !this.initialized) return;
+        const now = Tone.now();
+        this.synth.triggerAttackRelease("B5", "32n", now);
+        this.synth.triggerAttackRelease("E6", "16n", now + 0.05);
+      }
+
+      playCorrect(combo) {
+        if (this.muted || !this.initialized) return;
+        const notes = ["C5", "D5", "E5", "G5", "A5", "C6"];
+        const idx = Math.min(combo - 1, notes.length - 1);
+        const now = Tone.now();
+        this.synth.triggerAttackRelease(notes[Math.max(0, idx)], "16n", now);
+        this.synth.triggerAttackRelease("G5", "16n", now + 0.07);
+      }
+
+      playHit() {
+        if (this.muted || !this.initialized) return;
+        const now = Tone.now();
+        this.synth.triggerAttackRelease("G2", "8n", now);
+        this.synth.triggerAttackRelease("Eb2", "8n", now + 0.08);
+        this.noiseSynth.triggerAttackRelease("8n", now);
+      }
+
+      playGameOver() {
+        if (this.muted || !this.initialized) return;
+        const now = Tone.now();
+        this.synth.triggerAttackRelease("E4", "8n", now);
+        this.synth.triggerAttackRelease("D4", "8n", now + 0.18);
+        this.synth.triggerAttackRelease("C4", "8n", now + 0.36);
+        this.synth.triggerAttackRelease("G3", "4n", now + 0.54);
+      }
+
+      playStageClear() {
+        if (this.muted || !this.initialized) return;
+        const now = Tone.now();
+        this.synth.triggerAttackRelease("C5", "16n", now);
+        this.synth.triggerAttackRelease("E5", "16n", now + 0.12);
+        this.synth.triggerAttackRelease("G5", "16n", now + 0.24);
+        this.synth.triggerAttackRelease("C6", "4n", now + 0.36);
+      }
+    }
+    const sfx = new SoundEngine();
+
+    // =========================================================================
+    // 3. GAME STATE, DIFFICULTY & 2-STAGE CONFIGURATION
+    // =========================================================================
+    const LANES = [-3.1, 0, 3.1];
+    const SEGMENT_LENGTH = 26;
+    const NUM_SEGMENTS = 6;
+    const CAMERA_MODES = [
+      { name: "มาตรฐาน", pos: new THREE.Vector3(0, 5.2, 9.2), lookY: 1.6 },
+      { name: "ใกล้แอ็กชัน", pos: new THREE.Vector3(0, 3.6, 6.4), lookY: 1.4 },
+      { name: "มุมสูงชัด", pos: new THREE.Vector3(0, 8.8, 11.5), lookY: 1.0 }
+    ];
+
+    // 3 Difficulty Levels (Speed & Wave Spacing tuned for comfortable reading)
+    const DIFFICULTIES = {
+      easy:   { label: "ง่าย (ช้า)", startSpeed: 13, maxSpeed: 20, rampRate: 0.004, waveSpacing: 28 },
+      medium: { label: "ปานกลาง",  startSpeed: 17, maxSpeed: 26, rampRate: 0.007, waveSpacing: 26 },
+      hard:   { label: "ยาก (เร็ว)", startSpeed: 22, maxSpeed: 34, rampRate: 0.011, waveSpacing: 25 }
+    };
+
+    // 2 Learning Stages
+    const STAGES = {
+      1: {
+        id: 1,
+        name: "ด่าน 1 : เงินเฟ้อ",
+        shortName: "ด่าน 1: เงินเฟ้อ",
+        collectType: "inflation",
+        collectLabel: "เงินเฟ้อ",
+        dodgeLabel: "เงินฝืด",
+        goalCount: 10,
+        collectDesc: "สินค้าแพงขึ้นต่อเนื่อง เงินด้อยค่า ลูกหนี้ได้เปรียบ ขึ้นดอกเบี้ยแก้ปัญหา",
+        dodgeDesc: "สินค้าถูกลงต่อเนื่อง สินค้าล้นตลาด กำลังซื้อหดตัว ลดดอกเบี้ยกระตุ้น"
+      },
+      2: {
+        id: 2,
+        name: "ด่าน 2 : เงินฝืด",
+        shortName: "ด่าน 2: เงินฝืด",
+        collectType: "deflation",
+        collectLabel: "เงินฝืด",
+        dodgeLabel: "เงินเฟ้อ",
+        goalCount: 10,
+        collectDesc: "สินค้าถูกลงต่อเนื่อง สินค้าล้นตลาด กำลังซื้อหดตัว ลดดอกเบี้ยกระตุ้น",
+        dodgeDesc: "สินค้าแพงขึ้นต่อเนื่อง เงินด้อยค่า ลูกหนี้ได้เปรียบ ขึ้นดอกเบี้ยแก้ปัญหา"
+      }
+    };
+
+    let gameState = "MENU"; // MENU, PLAYING, PAUSED, GAMEOVER
+    let currentStage = 1; // 1 = Inflation Stage, 2 = Deflation Stage
+    let currentDifficulty = "easy"; // easy, medium, hard
+    let currentTheme = "day"; // day, night
+    let currentMode = "challenge"; // challenge, practice
+    let swipeEnabled = true;
+    let cameraModeIdx = 0;
+
+    let score = 0;
+    let highScore = parseInt(localStorage.getItem("meow_street_econ_highscore") || "0", 10);
+    let coins = 0;
+    let combo = 0;
+    let correctCount = 0;
+    let lives = 3;
+    let speed = 13;
+    let distanceTraveled = 0;
+    let invulnTimer = 0;
+    let shakeTimer = 0;
+    let toastTimer = 0;
+    let stage1ClearPromptShown = false;
+
+    // Player Physics
+    let currentLane = 1; // 0 = left, 1 = center, 2 = right
+    let playerX = 0;
+    let playerY = 0;
+    let playerVy = 0;
+    let isJumping = false;
+    const GRAVITY = -42;
+    const JUMP_FORCE = 16.5;
+
+    // Camera Mouse Drag Offset
+    let camDragX = 0;
+    let camDragY = 0;
+    let isDraggingCam = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
+
+    // History for Game Over Review
+    let runHistory = [];
+    let shuffledDeck = [];
+
+    // Hybrid GIF Flag
+    let gifLoaded = false;
+    const gifElement = document.getElementById("cat-gif-overlay");
+    gifElement.onload = () => {
+      gifLoaded = true;
+      if (player3DGroup) player3DGroup.visible = false;
+    };
+    gifElement.onerror = () => {
+      gifLoaded = false;
+      gifElement.style.display = "none";
+      if (player3DGroup) player3DGroup.visible = true;
+    };
+
+    // =========================================================================
+    // 4. THREE.JS SCENE SETUP
+    // =========================================================================
+    const canvas = document.getElementById("game-canvas");
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x7dd3fc);
+    scene.fog = new THREE.Fog(0xbae6fd, 35, 115);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 160);
+    camera.position.copy(CAMERA_MODES[0].pos);
+
+    // Lights
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.72);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
+    dirLight.position.set(16, 28, 18);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 1024;
+    dirLight.shadow.mapSize.height = 1024;
+    dirLight.shadow.camera.near = 2;
+    dirLight.shadow.camera.far = 85;
+    const d = 22;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    scene.add(dirLight);
+
+    // =========================================================================
+    // 5. PLAYER CHARACTER (HYBRID GIF + 3D FALLBACK + GROUND SHADOW)
+    // =========================================================================
+    const playerContainer = new THREE.Group();
+    scene.add(playerContainer);
+
+    // Ground Blob Shadow
+    const shadowGeo = new THREE.CircleGeometry(0.85, 24);
+    shadowGeo.rotateX(-Math.PI / 2);
+    const shadowMat = new THREE.MeshBasicMaterial({
+      color: 0x000000,
+      transparent: true,
+      opacity: 0.38,
+      depthWrite: false
+    });
+    const playerShadow = new THREE.Mesh(shadowGeo, shadowMat);
+    playerShadow.position.y = 0.03;
+    scene.add(playerShadow);
+
+    // Build 3D Streetwear Cat (Pixar / Nintendo Cartoon Style)
+    let player3DGroup, catLeftArm, catRightArm, catLeftLeg, catRightLeg, catTail, catHead;
+    function build3DCat() {
+      player3DGroup = new THREE.Group();
+
+      const furMat = new THREE.MeshStandardMaterial({ color: 0xfb923c, roughness: 0.5 }); // Ginger cat
+      const whiteFurMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
+      const hoodieMat = new THREE.MeshStandardMaterial({ color: 0x4f46e5, roughness: 0.6 }); // Indigo hoodie
+      const pantsMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 }); // Cargo pants
+      const shoeMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 }); // Red sneakers
+      const capMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 }); // Yellow cap
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+
+      // Torso (Hoodie)
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.9, 16), hoodieMat);
+      torso.position.y = 1.05;
+      torso.castShadow = true;
+      player3DGroup.add(torso);
+
+      // Hoodie Pocket
+      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.25, 0.15), new THREE.MeshStandardMaterial({ color: 0x4338ca }));
+      pocket.position.set(0, 0.85, 0.42);
+      player3DGroup.add(pocket);
+
+      // Head Group
+      catHead = new THREE.Group();
+      catHead.position.y = 1.85;
+      const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.54, 20, 20), furMat);
+      headMesh.castShadow = true;
+      catHead.add(headMesh);
+
+      // Muzzle
+      const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 16), whiteFurMat);
+      muzzle.scale.set(1.2, 0.85, 0.8);
+      muzzle.position.set(0, -0.1, 0.45);
+      catHead.add(muzzle);
+
+      // Nose
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 10), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
+      nose.position.set(0, -0.04, 0.63);
+      catHead.add(nose);
+
+      // Big Cute Eyes + Sparkles
+      [-0.2, 0.2].forEach(ex => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 14), eyeMat);
+        eye.position.set(ex, 0.06, 0.48);
+        catHead.add(eye);
+
+        const sparkle = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 8), whiteFurMat);
+        sparkle.position.set(ex + 0.03, 0.1, 0.57);
+        catHead.add(sparkle);
+      });
+
+      // Ears
+      [-0.34, 0.34].forEach((earX, i) => {
+        const ear = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.38, 4), furMat);
+        ear.position.set(earX, 0.5, 0);
+        ear.rotation.z = i === 0 ? 0.25 : -0.25;
+        catHead.add(ear);
+      });
+
+      // Tilted Street Cap
+      const capGroup = new THREE.Group();
+      capGroup.position.set(0.05, 0.44, 0.02);
+      capGroup.rotation.set(-0.15, 0.2, -0.18);
+      const capDome = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), capMat);
+      capGroup.add(capDome);
+      const capBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.04, 16, 1, false, -0.8, 1.6), capMat);
+      capBrim.position.set(0, 0.02, 0.25);
+      capGroup.add(capBrim);
+      catHead.add(capGroup);
+
+      // Whiskers
+      const whiskerMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
+      [-1, 1].forEach(side => {
+        [0, -0.08].forEach(wy => {
+          const w = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.015, 0.015), whiskerMat);
+          w.position.set(side * 0.35, -0.08 + wy, 0.5);
+          w.rotation.z = side * (wy === 0 ? 0.1 : -0.1);
+          catHead.add(w);
+        });
+      });
+
+      player3DGroup.add(catHead);
+
+      // Arms
+      function createArm(x) {
+        const armGrp = new THREE.Group();
+        armGrp.position.set(x, 1.38, 0);
+        const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.15, 0.55, 12), hoodieMat);
+        sleeve.position.y = -0.25;
+        sleeve.castShadow = true;
+        armGrp.add(sleeve);
+        const paw = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12), whiteFurMat);
+        paw.position.y = -0.55;
+        armGrp.add(paw);
+        return armGrp;
+      }
+      catLeftArm = createArm(-0.56);
+      catRightArm = createArm(0.56);
+      player3DGroup.add(catLeftArm, catRightArm);
+
+      // Legs + Sneakers
+      function createLeg(x) {
+        const legGrp = new THREE.Group();
+        legGrp.position.set(x, 0.62, 0);
+        const pant = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.15, 0.45, 12), pantsMat);
+        pant.position.y = -0.2;
+        pant.castShadow = true;
+        legGrp.add(pant);
+
+        const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.18, 0.42), shoeMat);
+        shoe.position.set(0, -0.5, 0.08);
+        shoe.castShadow = true;
+        legGrp.add(shoe);
+
+        const sole = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.06, 0.44), whiteFurMat);
+        sole.position.set(0, -0.58, 0.08);
+        legGrp.add(sole);
+        return legGrp;
+      }
+      catLeftLeg = createLeg(-0.22);
+      catRightLeg = createLeg(0.22);
+      player3DGroup.add(catLeftLeg, catRightLeg);
+
+      // Tail
+      catTail = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.75, 10), furMat);
+      catTail.position.set(0, 0.85, -0.55);
+      catTail.rotation.x = -0.7;
+      player3DGroup.add(catTail);
+
+      playerContainer.add(player3DGroup);
+      if (gifLoaded) player3DGroup.visible = false;
+    }
+    build3DCat();
+
+    // =========================================================================
+    // 6. ENDLESS SCROLLING CITY & ROAD SEGMENTS
+    // =========================================================================
+    const citySegments = [];
+    const clouds = [];
+    const streetLampLights = [];
+    const glowingWindows = [];
+    let roadMaterials = [];
+
+    function createRoadTexture(isNight) {
+      const c = document.createElement("canvas");
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext("2d");
+
+      // Asphalt base
+      ctx.fillStyle = isNight ? "#1e1b4b" : "#334155";
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Subtle noise/grain
+      ctx.fillStyle = isNight ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.06)";
+      for (let i = 0; i < 600; i++) {
+        ctx.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
+      }
+
+      // Outer Curb Borders
+      ctx.fillStyle = isNight ? "#ec4899" : "#f8fafc";
+      ctx.fillRect(14, 0, 14, 512);
+      ctx.fillRect(484, 0, 14, 512);
+
+      // Dashed Lane Dividers (between 3 lanes)
+      ctx.fillStyle = isNight ? "#38bdf8" : "#facc15";
+      const laneLineX = [176, 336];
+      laneLineX.forEach(lx => {
+        for (let y = 20; y < 512; y += 96) {
+          ctx.fillRect(lx - 6, y, 12, 52);
+        }
+      });
+
+      // Crosswalk stripes near bottom of segment
+      ctx.fillStyle = isNight ? "rgba(244, 114, 182, 0.35)" : "rgba(255, 255, 255, 0.45)";
+      for (let x = 46; x < 460; x += 48) {
+        ctx.fillRect(x, 420, 26, 64);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    const BUILDING_COLORS = [0xf87171, 0x60a5fa, 0xfbbf24, 0x34d399, 0xa78bfa, 0xf472b6, 0x38bdf8];
+    const AWNING_COLORS = [0xef4444, 0x10b981, 0x3b82f6, 0xf59e0b, 0x8b5cf6];
+
+    function buildCityEnvironment() {
+      const roadTex = createRoadTexture(false);
+      const roadGeo = new THREE.PlaneGeometry(10.6, SEGMENT_LENGTH);
+      roadGeo.rotateX(-Math.PI / 2);
+
+      const sidewalkGeo = new THREE.BoxGeometry(7, 0.35, SEGMENT_LENGTH);
+      const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.8 });
+
+      for (let i = 0; i < NUM_SEGMENTS; i++) {
+        const segGroup = new THREE.Group();
+        segGroup.position.z = -i * SEGMENT_LENGTH;
+
+        // Road Mesh
+        const rMat = new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.85 });
+        roadMaterials.push(rMat);
+        const roadMesh = new THREE.Mesh(roadGeo, rMat);
+        roadMesh.receiveShadow = true;
+        segGroup.add(roadMesh);
+
+        // Left & Right Sidewalks
+        [-8.8, 8.8].forEach(sx => {
+          const sw = new THREE.Mesh(sidewalkGeo, sidewalkMat);
+          sw.position.set(sx, 0.175, 0);
+          sw.receiveShadow = true;
+          segGroup.add(sw);
+        });
+
+        // Cartoon Buildings on both sides
+        [-10.2, 10.2].forEach((bx, sideIdx) => {
+          for (let b = 0; b < 2; b++) {
+            const bW = 4.6;
+            const bD = 10.5;
+            const bH = 7 + ((i * 3 + b * 5 + sideIdx * 2) % 9);
+            const bColor = BUILDING_COLORS[(i + b + sideIdx * 3) % BUILDING_COLORS.length];
+
+            const bGroup = new THREE.Group();
+            bGroup.position.set(bx, 0.35, -6.5 + b * 13);
+
+            const body = new THREE.Mesh(
+              new THREE.BoxGeometry(bW, bH, bD),
+              new THREE.MeshStandardMaterial({ color: bColor, roughness: 0.65 })
+            );
+            body.position.y = bH / 2;
+            body.castShadow = true;
+            body.receiveShadow = true;
+            bGroup.add(body);
+
+            // Roof Trim
+            const roof = new THREE.Mesh(
+              new THREE.BoxGeometry(bW + 0.4, 0.45, bD + 0.4),
+              new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 })
+            );
+            roof.position.y = bH + 0.2;
+            bGroup.add(roof);
+
+            // Glowing Windows facing the street
+            const faceX = sideIdx === 0 ? bW / 2 + 0.03 : -bW / 2 - 0.03;
+            const rows = Math.floor((bH - 2.5) / 2.2);
+            for (let r = 0; r < rows; r++) {
+              for (let c = -1; c <= 1; c++) {
+                const winMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+                glowingWindows.push(winMat);
+                const win = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.3), winMat);
+                win.position.set(faceX, 3.2 + r * 2.1, c * 2.8);
+                win.rotation.y = sideIdx === 0 ? Math.PI / 2 : -Math.PI / 2;
+                bGroup.add(win);
+              }
+            }
+
+            // Market / Cafe Awning
+            const awningMat = new THREE.MeshStandardMaterial({
+              color: AWNING_COLORS[(i + b) % AWNING_COLORS.length],
+              roughness: 0.5
+            });
+            const awning = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.35, bD - 1.5), awningMat);
+            awning.position.set(sideIdx === 0 ? bW / 2 + 0.55 : -bW / 2 - 0.55, 2.3, 0);
+            awning.rotation.z = sideIdx === 0 ? -0.25 : 0.25;
+            bGroup.add(awning);
+
+            segGroup.add(bGroup);
+          }
+
+          // Cartoon Trees & Street Lamps
+          const propX = sideIdx === 0 ? -6.2 : 6.2;
+
+          // Tree
+          const treeGrp = new THREE.Group();
+          treeGrp.position.set(propX, 0.35, -5);
+          const trunk = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.22, 0.3, 1.8, 8),
+            new THREE.MeshStandardMaterial({ color: 0x78350f })
+          );
+          trunk.position.y = 0.9;
+          trunk.castShadow = true;
+          treeGrp.add(trunk);
+
+          const foliage = new THREE.Mesh(
+            new THREE.DodecahedronGeometry(1.25, 1),
+            new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.6 })
+          );
+          foliage.position.y = 2.4;
+          foliage.castShadow = true;
+          treeGrp.add(foliage);
+          segGroup.add(treeGrp);
+
+          // Street Lamp
+          const lampGrp = new THREE.Group();
+          lampGrp.position.set(propX, 0.35, 7);
+          const pole = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.1, 0.14, 4.4, 8),
+            new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5 })
+          );
+          pole.position.y = 2.2;
+          lampGrp.add(pole);
+
+          const arm = new THREE.Mesh(
+            new THREE.BoxGeometry(1.1, 0.12, 0.12),
+            new THREE.MeshStandardMaterial({ color: 0x334155 })
+          );
+          arm.position.set(sideIdx === 0 ? 0.45 : -0.45, 4.35, 0);
+          lampGrp.add(arm);
+
+          const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+          streetLampLights.push(bulbMat);
+          const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12), bulbMat);
+          bulb.position.set(sideIdx === 0 ? 0.9 : -0.9, 4.22, 0);
+          lampGrp.add(bulb);
+
+          segGroup.add(lampGrp);
+        });
+
+        scene.add(segGroup);
+        citySegments.push(segGroup);
+      }
+
+      // Cartoon Clouds (Day Mode)
+      const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
+      for (let c = 0; c < 14; c++) {
+        const cGrp = new THREE.Group();
+        const puffs = 3 + (c % 2);
+        for (let p = 0; p < puffs; p++) {
+          const puff = new THREE.Mesh(new THREE.SphereGeometry(1.4 + (p % 2) * 0.5, 12, 12), cloudMat);
+          puff.position.set((p - 1) * 1.4, (p % 2) * 0.4, 0);
+          cGrp.add(puff);
+        }
+        cGrp.position.set((Math.random() - 0.5) * 48, 15 + Math.random() * 7, -Math.random() * 130);
+        scene.add(cGrp);
+        clouds.push(cGrp);
+      }
+    }
+    buildCityEnvironment();
+
+    // Theme Switcher
+    function setTheme(theme) {
+      currentTheme = theme;
+      const isNight = theme === "night";
+
+      // Update UI buttons
+      const btnDay = document.getElementById("btn-theme-day");
+      const btnNight = document.getElementById("btn-theme-night");
+      if (isNight) {
+        btnNight.className = "btn-game py-2 px-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 bg-purple-600 text-white shadow-md ring-2 ring-purple-300";
+        btnDay.className = "btn-game py-2 px-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 bg-slate-200 text-slate-700 hover:bg-slate-300";
+      } else {
+        btnDay.className = "btn-game py-2 px-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 bg-sky-500 text-white shadow-md ring-2 ring-sky-300";
+        btnNight.className = "btn-game py-2 px-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 bg-slate-200 text-slate-700 hover:bg-slate-300";
+      }
+
+      // Scene Atmosphere
+      scene.background = new THREE.Color(isNight ? 0x1e1035 : 0x7dd3fc);
+      scene.fog = new THREE.Fog(isNight ? 0x2e1065 : 0xbae6fd, 35, 115);
+      ambientLight.color.setHex(isNight ? 0xc084fc : 0xffffff);
+      ambientLight.intensity = isNight ? 0.55 : 0.75;
+      dirLight.color.setHex(isNight ? 0x818cf8 : 0xfffbeb);
+      dirLight.intensity = isNight ? 0.65 : 0.95;
+
+      // Update Road Texture
+      const newTex = createRoadTexture(isNight);
+      roadMaterials.forEach(mat => {
+        if (mat.map) mat.map.dispose();
+        mat.map = newTex;
+        mat.needsUpdate = true;
+      });
+
+      // Glowing windows & street lamps
+      glowingWindows.forEach(w => w.color.setHex(isNight ? 0xfacc15 : 0xe0f2fe));
+      streetLampLights.forEach(b => b.color.setHex(isNight ? 0xf472b6 : 0xfef9c3));
+
+      // Hide clouds at night
+      clouds.forEach(c => c.visible = !isNight);
+    }
+
+    function setStage(stageNum) {
+      currentStage = stageNum;
+      const stg = STAGES[stageNum];
+
+      const btn1 = document.getElementById("btn-stage-1");
+      const btn2 = document.getElementById("btn-stage-2");
+
+      if (stageNum === 1) {
+        btn1.className = "btn-game py-2.5 px-3 rounded-xl font-bold text-sm flex flex-col items-center justify-center bg-emerald-600 text-white shadow-md ring-2 ring-emerald-300 cursor-pointer";
+        btn2.className = "btn-game py-2.5 px-3 rounded-xl font-bold text-sm flex flex-col items-center justify-center bg-slate-200 text-slate-700 hover:bg-slate-300 cursor-pointer";
+      } else {
+        btn2.className = "btn-game py-2.5 px-3 rounded-xl font-bold text-sm flex flex-col items-center justify-center bg-sky-600 text-white shadow-md ring-2 ring-sky-300 cursor-pointer";
+        btn1.className = "btn-game py-2.5 px-3 rounded-xl font-bold text-sm flex flex-col items-center justify-center bg-slate-200 text-slate-700 hover:bg-slate-300 cursor-pointer";
+      }
+
+      // Update Menu Mission Guide
+      document.getElementById("menu-mission-header").textContent = `🎯 ภารกิจ ${stg.name} (เก็บครบ ${stg.goalCount} ป้ายเพื่อผ่านด่าน!)`;
+      document.getElementById("menu-collect-title").textContent = `✅ วิ่งเก็บ : ${stg.collectLabel}`;
+      document.getElementById("menu-collect-desc").textContent = stg.collectDesc;
+      document.getElementById("menu-dodge-title").textContent = `🚫 วิ่งหลบ : ${stg.dodgeLabel}`;
+      document.getElementById("menu-dodge-desc").textContent = stg.dodgeDesc;
+      document.getElementById("btn-start-label").textContent = `🚀 เริ่มวิ่ง ${stg.name}!`;
+
+      // Update HUD Mission Bar
+      document.getElementById("hud-stage-badge").textContent = stg.shortName;
+      document.getElementById("hud-collect-text").textContent = `✅ เก็บ: ${stg.collectLabel}`;
+      document.getElementById("hud-dodge-text").textContent = `🚫 หลบ: ${stg.dodgeLabel}`;
+    }
+
+    function setDifficulty(diffKey) {
+      currentDifficulty = diffKey;
+      const keys = ["easy", "medium", "hard"];
+      const activeStyles = {
+        easy: "btn-game py-2 px-2 rounded-xl font-bold text-xs sm:text-sm flex flex-col items-center justify-center bg-teal-500 text-white shadow-md ring-2 ring-teal-300 cursor-pointer",
+        medium: "btn-game py-2 px-2 rounded-xl font-bold text-xs sm:text-sm flex flex-col items-center justify-center bg-amber-500 text-white shadow-md ring-2 ring-amber-300 cursor-pointer",
+        hard: "btn-game py-2 px-2 rounded-xl font-bold text-xs sm:text-sm flex flex-col items-center justify-center bg-rose-600 text-white shadow-md ring-2 ring-rose-300 cursor-pointer"
+      };
+      const inactiveStyle = "btn-game py-2 px-2 rounded-xl font-bold text-xs sm:text-sm flex flex-col items-center justify-center bg-slate-200 text-slate-700 hover:bg-slate-300 cursor-pointer";
+
+      keys.forEach(k => {
+        document.getElementById(`btn-diff-${k}`).className = (k === diffKey) ? activeStyles[k] : inactiveStyle;
+      });
+    }
+
+    function setGameMode(mode) {
+      currentMode = mode;
+      const btnChal = document.getElementById("btn-mode-challenge");
+      const btnPrac = document.getElementById("btn-mode-practice");
+      const descBadge = document.getElementById("mode-desc-badge");
+      const hudBadge = document.getElementById("hud-mode-badge");
+
+      if (mode === "practice") {
+        btnPrac.className = "btn-game py-1.5 px-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 bg-emerald-600 text-white shadow-md ring-2 ring-emerald-300 cursor-pointer";
+        btnChal.className = "btn-game py-1.5 px-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 bg-slate-200 text-slate-700 hover:bg-slate-300 cursor-pointer";
+        descBadge.textContent = "ฝึกหัด: สีเขียวเก็บ / สีแดงหลบ";
+        hudBadge.textContent = "โหมดฝึกหัด";
+        hudBadge.className = "px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white";
+      } else {
+        btnChal.className = "btn-game py-1.5 px-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 bg-indigo-600 text-white shadow-md ring-2 ring-indigo-300 cursor-pointer";
+        btnPrac.className = "btn-game py-1.5 px-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 bg-slate-200 text-slate-700 hover:bg-slate-300 cursor-pointer";
+        descBadge.textContent = "ท้าทาย: ป้ายสีฟ้าทั้งหมด";
+        hudBadge.textContent = "โหมดท้าทาย";
+        hudBadge.className = "px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-500 text-white";
+      }
+    }
+
+    // =========================================================================
+    // 7. 3D KNOWLEDGE CARDS, OBSTACLES, COINS & PARTICLES
+    // =========================================================================
+    let activeEntities = []; // { type: 'card'|'car'|'barrier'|'coin', mesh, ring, lane, z, data, collected }
+    let particles = [];
+    const textureCache = new Map();
+
+    // Clear texture cache when Google Fonts (Kanit) finishes loading
+    document.fonts.ready.then(() => {
+      textureCache.forEach(tex => tex.dispose());
+      textureCache.clear();
+    });
+
+    function wrapThaiText(ctx, text, maxWidth) {
+      const words = text.split(" ");
+      const lines = [];
+      let currentLine = "";
+
+      for (let w = 0; w < words.length; w++) {
+        const word = words[w];
+        const testLine = currentLine ? currentLine + " " + word : word;
+        if (ctx.measureText(testLine).width <= maxWidth) {
+          currentLine = testLine;
+        } else {
+          if (currentLine) lines.push(currentLine);
+          if (ctx.measureText(word).width > maxWidth) {
+            let sub = "";
+            for (let ch of word) {
+              if (ctx.measureText(sub + ch).width > maxWidth) {
+                lines.push(sub);
+                sub = ch;
+              } else {
+                sub += ch;
+              }
+            }
+            currentLine = sub;
+          } else {
+            currentLine = word;
+          }
+        }
+      }
+      if (currentLine) lines.push(currentLine);
+      return lines;
+    }
+
+    function getCardTexture(item, mode, stageNum) {
+      const stg = STAGES[stageNum];
+      const isTarget = item.type === stg.collectType;
+      const cacheKey = `${item.text}_${mode}_stage${stageNum}_xxl`;
+      if (textureCache.has(cacheKey)) return textureCache.get(cacheKey);
+
+      const c = document.createElement("canvas");
+      c.width = 1024;
+      c.height = 680;
+      const ctx = c.getContext("2d");
+
+      // Color Scheme based on Mode & Stage
+      let borderCol = "#0284c7"; // Sky Blue (Challenge)
+      let headerCol = "#0369a1";
+      let badgeText = "❓ วิเคราะห์เหตุการณ์";
+
+      if (mode === "practice") {
+        if (isTarget) {
+          borderCol = "#16a34a";
+          headerCol = "#15803d";
+          badgeText = `✅ เก็บ (${stg.collectLabel})`;
+        } else {
+          borderCol = "#e11d48";
+          headerCol = "#be123c";
+          badgeText = `🚫 หลบ (${stg.dodgeLabel})`;
+        }
+      }
+
+      // Rounded Card Background
+      ctx.fillStyle = "#ffffff";
+      roundRect(ctx, 14, 14, 996, 652, 54, true, false);
+
+      // Thick Border
+      ctx.lineWidth = 28;
+      ctx.strokeStyle = borderCol;
+      roundRect(ctx, 20, 20, 984, 640, 48, false, true);
+
+      // Top Header Pill (Compact height so main text dominates the board)
+      ctx.fillStyle = headerCol;
+      roundRect(ctx, 56, 40, 912, 82, 24, true, false);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "800 46px 'Kanit', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(badgeText, 512, 82);
+
+      // Ultra-Large High-Contrast Font for Instant Readability
+      const len = item.text.length;
+      let fontSize = len <= 15 ? 112 : len <= 21 ? 98 : len <= 27 ? 88 : 78;
+      ctx.font = `900 ${fontSize}px 'Kanit', sans-serif`;
+      ctx.fillStyle = "#090d16";
+
+      const lines = wrapThaiText(ctx, item.text, 900);
+      const lineHeight = fontSize * 1.16;
+      const totalHeight = lines.length * lineHeight;
+      let startY = 402 - totalHeight / 2 + lineHeight / 2;
+
+      lines.forEach((line, idx) => {
+        ctx.fillText(line, 512, startY + idx * lineHeight);
+      });
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = 8;
+      textureCache.set(cacheKey, tex);
+      return tex;
+    }
+
+    function roundRect(ctx, x, y, width, height, radius, fill, stroke) {
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.lineTo(x + width - radius, y);
+      ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+      ctx.lineTo(x + width, y + height - radius);
+      ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+      ctx.lineTo(x + radius, y + height);
+      ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+      ctx.lineTo(x, y + radius);
+      ctx.quadraticCurveTo(x, y, x + radius, y);
+      ctx.closePath();
+      if (fill) ctx.fill();
+      if (stroke) ctx.stroke();
+    }
+
+    function spawnKnowledgeCard(laneIdx, zPos, item) {
+      const group = new THREE.Group();
+      group.position.set(LANES[laneIdx], 0, zPos);
+
+      const stg = STAGES[currentStage];
+      const isTarget = item.type === stg.collectType;
+
+      const tex = getCardTexture(item, currentMode, currentStage);
+      const boardGeo = new THREE.BoxGeometry(3.05, 2.12, 0.14);
+      const boardMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.25 });
+      const board = new THREE.Mesh(boardGeo, boardMat);
+      board.position.y = 1.85;
+      board.castShadow = true;
+      group.add(board);
+
+      // Glowing Ground Ring under the Card
+      let ringColor = 0x38bdf8;
+      if (currentMode === "practice") {
+        ringColor = isTarget ? 0x22c55e : 0xf43f5e;
+      }
+      const ringGeo = new THREE.RingGeometry(0.85, 1.18, 24);
+      ringGeo.rotateX(-Math.PI / 2);
+      const ringMat = new THREE.MeshBasicMaterial({ color: ringColor, side: THREE.DoubleSide });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.position.y = 0.05;
+      group.add(ring);
+
+      scene.add(group);
+      activeEntities.push({
+        type: "card",
+        mesh: group,
+        board: board,
+        ring: ring,
+        lane: laneIdx,
+        z: zPos,
+        data: item,
+        collected: false,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    const CAR_COLORS = [0xef4444, 0x3b82f6, 0xf59e0b, 0x10b981, 0x8b5cf6];
+    function spawnCar(laneIdx, zPos) {
+      const carGrp = new THREE.Group();
+      carGrp.position.set(LANES[laneIdx], 0, zPos);
+
+      const col = CAR_COLORS[Math.floor(Math.random() * CAR_COLORS.length)];
+      const bodyMat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.35 });
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.2 });
+      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+
+      // Lower Chassis
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.85, 3.8), bodyMat);
+      chassis.position.y = 0.72;
+      chassis.castShadow = true;
+      carGrp.add(chassis);
+
+      // Cabin
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.72, 2.1), bodyMat);
+      cabin.position.set(0, 1.48, -0.15);
+      cabin.castShadow = true;
+      carGrp.add(cabin);
+
+      // Windshield
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.52, 2.16), glassMat);
+      windshield.position.set(0, 1.48, -0.15);
+      carGrp.add(windshield);
+
+      // Headlights
+      [-0.65, 0.65].forEach(hx => {
+        const hl = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+        hl.position.set(hx, 0.75, 1.9);
+        carGrp.add(hl);
+      });
+
+      // 4 Wheels
+      const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 14);
+      wheelGeo.rotateZ(Math.PI / 2);
+      [[-1.02, 1.15], [1.02, 1.15], [-1.02, -1.15], [1.02, -1.15]].forEach(([wx, wz]) => {
+        const w = new THREE.Mesh(wheelGeo, wheelMat);
+        w.position.set(wx, 0.38, wz);
+        carGrp.add(w);
+      });
+
+      scene.add(carGrp);
+      activeEntities.push({
+        type: "car",
+        mesh: carGrp,
+        lane: laneIdx,
+        z: zPos,
+        collected: false
+      });
+    }
+
+    function spawnJumpBarrier(laneIdx, zPos) {
+      const grp = new THREE.Group();
+      grp.position.set(LANES[laneIdx], 0, zPos);
+
+      // Yellow-Black Striped Road Barrier + Traffic Cones
+      const bar = new THREE.Mesh(
+        new THREE.BoxGeometry(2.2, 0.42, 0.28),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 })
+      );
+      bar.position.y = 0.75;
+      bar.castShadow = true;
+      grp.add(bar);
+
+      // Black stripes on barrier
+      [-0.65, 0, 0.65].forEach(sx => {
+        const stripe = new THREE.Mesh(
+          new THREE.BoxGeometry(0.28, 0.44, 0.3),
+          new THREE.MeshBasicMaterial({ color: 0x0f172a })
+        );
+        stripe.position.set(sx, 0.75, 0);
+        grp.add(stripe);
+      });
+
+      // Twin Cones
+      [-0.95, 0.95].forEach(cx => {
+        const cone = new THREE.Mesh(
+          new THREE.ConeGeometry(0.26, 0.95, 12),
+          new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 })
+        );
+        cone.position.set(cx, 0.475, 0);
+        cone.castShadow = true;
+        grp.add(cone);
+      });
+
+      scene.add(grp);
+      activeEntities.push({
+        type: "barrier",
+        mesh: grp,
+        lane: laneIdx,
+        z: zPos,
+        collected: false
+      });
+    }
+
+    const coinGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.14, 18);
+    coinGeo.rotateX(Math.PI / 2);
+    const coinMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.35,
+      metalness: 0.7,
+      roughness: 0.2
+    });
+
+    function spawnCoinLine(laneIdx, startZ, count = 3) {
+      for (let i = 0; i < count; i++) {
+        const z = startZ - i * 2.4;
+        const coin = new THREE.Mesh(coinGeo, coinMat);
+        coin.position.set(LANES[laneIdx], 1.0, z);
+        coin.castShadow = true;
+        scene.add(coin);
+        activeEntities.push({
+          type: "coin",
+          mesh: coin,
+          lane: laneIdx,
+          z: z,
+          collected: false
+        });
+      }
+    }
+
+    function spawnParticles(x, y, z, colorHex, count = 16) {
+      const geo = new THREE.SphereGeometry(0.14, 8, 8);
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+      for (let i = 0; i < count; i++) {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(x, y, z);
+        const angle = Math.random() * Math.PI * 2;
+        const spd = 2 + Math.random() * 5;
+        scene.add(m);
+        particles.push({
+          mesh: m,
+          vx: Math.cos(angle) * spd,
+          vy: 3 + Math.random() * 5,
+          vz: Math.sin(angle) * spd,
+          life: 0.55
+        });
+      }
+    }
+
+    // =========================================================================
+    // 8. BALANCED WAVE SPAWNING LOGIC
+    // =========================================================================
+    let nextWaveZ = -38;
+
+    function getNextCardItem() {
+      if (shuffledDeck.length === 0) {
+        shuffledDeck = [...KNOWLEDGE_BANK].sort(() => Math.random() - 0.5);
+      }
+      return shuffledDeck.pop();
+    }
+
+    function spawnWave(zPos) {
+      const lanes = [0, 1, 2].sort(() => Math.random() - 0.5);
+      const cardLane = lanes[0];
+      const secondLane = lanes[1];
+      const thirdLane = lanes[2];
+
+      const stg = STAGES[currentStage];
+
+      // 1. Always spawn a Knowledge Card in cardLane
+      const cardItem = getNextCardItem();
+      spawnKnowledgeCard(cardLane, zPos, cardItem);
+
+      // 2. Second Lane: Obstacle (Car or Jump Barrier) — NEVER block all 3 lanes with cars!
+      const roll = Math.random();
+      if (roll < 0.45) {
+        spawnCar(secondLane, zPos);
+      } else if (roll < 0.82) {
+        spawnJumpBarrier(secondLane, zPos);
+      }
+
+      // 3. Third Lane: Coins or a Target Card (if first card was the dodge type, ensure player has a rewarding choice)
+      if (cardItem.type !== stg.collectType && Math.random() < 0.7) {
+        const targetPool = KNOWLEDGE_BANK.filter(k => k.type === stg.collectType);
+        const bonusCard = targetPool[Math.floor(Math.random() * targetPool.length)];
+        spawnKnowledgeCard(thirdLane, zPos, bonusCard);
+      } else if (Math.random() < 0.55) {
+        spawnCoinLine(thirdLane, zPos + 1.5, 3);
+      }
+    }
+
+    // =========================================================================
+    // 9. UI & GAME FLOW CONTROLS
+    // =========================================================================
+    function updateHUD() {
+      const stg = STAGES[currentStage];
+      document.getElementById("hud-score").textContent = score.toLocaleString();
+      document.getElementById("hud-highscore").textContent = highScore.toLocaleString();
+      document.getElementById("hud-coins").textContent = coins.toLocaleString();
+      document.getElementById("menu-high-score").textContent = highScore.toLocaleString();
+      document.getElementById("hud-goal-progress").textContent = `🎯 ${correctCount}/${stg.goalCount}`;
+
+      const comboBox = document.getElementById("hud-combo-box");
+      if (combo > 1) {
+        comboBox.classList.remove("hidden");
+        document.getElementById("hud-combo").textContent = combo;
+      } else {
+        comboBox.classList.add("hidden");
+      }
+
+      const heartsEl = document.getElementById("hud-hearts");
+      heartsEl.innerHTML = "";
+      for (let i = 0; i < 3; i++) {
+        heartsEl.innerHTML += i < lives ? "<span>❤️</span>" : "<span class='opacity-25'>🖤</span>";
+      }
+    }
+
+    function showToast(isCorrect, item, customTitle = null) {
+      const toast = document.getElementById("edu-toast");
+      const card = document.getElementById("edu-toast-card");
+      const titleEl = document.getElementById("edu-toast-title");
+      const catEl = document.getElementById("edu-toast-cat");
+      const descEl = document.getElementById("edu-toast-desc");
+
+      const itemTypeThai = item.type === "inflation" ? "เงินเฟ้อ" : "เงินฝืด";
+
+      if (isCorrect) {
+        card.className = "rounded-2xl px-4 py-2.5 shadow-xl border-2 border-emerald-300 bg-emerald-600/95 text-white backdrop-blur-md";
+        titleEl.textContent = customTitle || `✅ เก็บถูก! (${itemTypeThai})`;
+      } else {
+        card.className = "rounded-2xl px-4 py-2.5 shadow-xl border-2 border-rose-300 bg-rose-600/95 text-white backdrop-blur-md";
+        titleEl.textContent = customTitle || `❌ ผิด! นี่คือ "${itemTypeThai}"`;
+      }
+
+      catEl.textContent = item.category;
+      descEl.textContent = `${item.text} — ${item.reason}`;
+
+      toast.classList.remove("-translate-y-4", "opacity-0");
+      toast.classList.add("translate-y-0", "opacity-100");
+      toastTimer = 3.2;
+    }
+
+    function clearAllEntities() {
+      activeEntities.forEach(e => scene.remove(e.mesh));
+      activeEntities = [];
+      particles.forEach(p => scene.remove(p.mesh));
+      particles = [];
+    }
+
+    async function startGame(keepScore = false) {
+      await sfx.init();
+
+      const diffCfg = DIFFICULTIES[currentDifficulty];
+      const stg = STAGES[currentStage];
+
+      // Reset Game Variables (preserve score/coins if advancing straight from Stage 1 to Stage 2)
+      if (!keepScore) {
+        score = 0;
+        coins = 0;
+      }
+      combo = 0;
+      correctCount = 0;
+      lives = 3;
+      speed = diffCfg.startSpeed;
+      distanceTraveled = 0;
+      invulnTimer = 0;
+      shakeTimer = 0;
+      toastTimer = 0;
+      stage1ClearPromptShown = false;
+      runHistory = [];
+      shuffledDeck = [...KNOWLEDGE_BANK].sort(() => Math.random() - 0.5);
+
+      currentLane = 1;
+      playerX = 0;
+      playerY = 0;
+      playerVy = 0;
+      isJumping = false;
+      camDragX = 0;
+      camDragY = 0;
+
+      clearAllEntities();
+      for (let i = 0; i < NUM_SEGMENTS; i++) {
+        citySegments[i].position.z = -i * SEGMENT_LENGTH;
+      }
+
+      nextWaveZ = -34;
+      for (let w = 0; w < 4; w++) {
+        spawnWave(nextWaveZ);
+        nextWaveZ -= diffCfg.waveSpacing;
+      }
+
+      // Hide Toast
+      const toast = document.getElementById("edu-toast");
+      toast.classList.add("-translate-y-4", "opacity-0");
+
+      // Switch Screens
+      document.getElementById("menu-screen").classList.add("hidden");
+      document.getElementById("pause-screen").classList.add("hidden");
+      document.getElementById("gameover-screen").classList.add("hidden");
+      document.getElementById("hud-screen").classList.remove("hidden");
+
+      setStage(currentStage);
+      updateHUD();
+      gameState = "PLAYING";
+      clock.getDelta(); // Reset delta to prevent jump
+    }
+
+    function goToNextStage() {
+      setStage(2);
+      startGame(true); // Carry over score & coins into Stage 2!
+    }
+
+    function togglePause() {
+      if (gameState === "PLAYING") {
+        gameState = "PAUSED";
+        document.getElementById("pause-screen").classList.remove("hidden");
+      } else if (gameState === "PAUSED") {
+        gameState = "PLAYING";
+        document.getElementById("pause-screen").classList.add("hidden");
+        clock.getDelta(); // Crucial: reset clock delta on resume
+      }
+    }
+
+    function returnToMenu() {
+      gameState = "MENU";
+      clearAllEntities();
+      currentLane = 1;
+      playerX = 0;
+      playerY = 0;
+      invulnTimer = 0;
+      document.getElementById("hud-screen").classList.add("hidden");
+      document.getElementById("pause-screen").classList.add("hidden");
+      document.getElementById("gameover-screen").classList.add("hidden");
+      document.getElementById("menu-screen").classList.remove("hidden");
+      updateHUD();
+    }
+
+    function triggerGameOver(isStageCleared = false) {
+      gameState = "GAMEOVER";
+      if (isStageCleared) {
+        sfx.playStageClear();
+      } else {
+        sfx.playGameOver();
+      }
+
+      const stg = STAGES[currentStage];
+      const isNewRecord = score > highScore && score > 0;
+      if (isNewRecord) {
+        highScore = score;
+        localStorage.setItem("meow_street_econ_highscore", highScore.toString());
+      }
+
+      document.getElementById("hud-screen").classList.add("hidden");
+      document.getElementById("gameover-screen").classList.remove("hidden");
+
+      // Title & Subtitle based on Stage Clear or Game Over
+      const titleEl = document.getElementById("go-title");
+      const subEl = document.getElementById("go-subtitle");
+      const nextStageBtn = document.getElementById("btn-next-stage");
+
+      if (isStageCleared && currentStage === 1) {
+        titleEl.textContent = "🎉 ผ่านด่าน 1 : เงินเฟ้อ สำเร็จ!";
+        titleEl.className = "text-2xl sm:text-4xl font-black text-emerald-600";
+        subEl.textContent = "เก่งมาก! พร้อมลุยต่อ ด่าน 2 : เงินฝืด (สลับภารกิจเป็นเก็บเงินฝืด หลบเงินเฟ้อ) แล้วหรือยัง?";
+        nextStageBtn.classList.remove("hidden");
+      } else if (isStageCleared && currentStage === 2) {
+        titleEl.textContent = "🏆 พิชิตครบทั้ง 2 ด่านแล้ว!";
+        titleEl.className = "text-2xl sm:text-4xl font-black text-indigo-600";
+        subEl.textContent = "สุดยอดเซียนเศรษฐศาสตร์ ม.3! เข้าใจทั้งภาวะเงินเฟ้อและเงินฝืดครบถ้วน";
+        nextStageBtn.classList.add("hidden");
+      } else {
+        titleEl.textContent = `จบการวิ่ง (${stg.shortName})`;
+        titleEl.className = "text-3xl sm:text-4xl font-black text-slate-800";
+        subEl.textContent = `ภารกิจ: เก็บ "${stg.collectLabel}" • หลบ "${stg.dodgeLabel}"`;
+        // If player already reached 10+ target items before losing all hearts in Stage 1, still allow advancing!
+        if (currentStage === 1 && correctCount >= stg.goalCount) {
+          nextStageBtn.classList.remove("hidden");
+        } else {
+          nextStageBtn.classList.add("hidden");
+        }
+      }
+
+      document.getElementById("new-record-badge").classList.toggle("hidden", !isNewRecord);
+      document.getElementById("go-score").textContent = score.toLocaleString();
+      document.getElementById("go-correct-label").textContent = `เก็บ${stg.collectLabel}ถูก`;
+      document.getElementById("go-correct").textContent = correctCount.toLocaleString();
+      document.getElementById("go-coins").textContent = coins.toLocaleString();
+
+      // Populate Review List
+      const listEl = document.getElementById("go-review-list");
+      document.getElementById("go-history-count").textContent = `${runHistory.length} รายการ`;
+      listEl.innerHTML = "";
+
+      if (runHistory.length === 0) {
+        listEl.innerHTML = `<div class="text-center text-slate-500 text-sm py-6">รอบนี้ยังไม่ได้สัมผัสป้ายความรู้ ลองวิ่งเก็บป้าย "${stg.collectLabel}" ในรอบหน้าดูนะ!</div>`;
+      } else {
+        runHistory.forEach(entry => {
+          const isOk = entry.correct;
+          const isTarget = entry.item.type === stg.collectType;
+          const itemThai = entry.item.type === "inflation" ? "เงินเฟ้อ" : "เงินฝืด";
+          const actionHint = isTarget ? `${itemThai} (ควรเก็บ)` : `${itemThai} (ควรหลบ)`;
+          const cardHtml = `
+            <div class="p-3 rounded-xl border ${isOk ? "bg-emerald-50/90 border-emerald-300" : "bg-rose-50/90 border-rose-300"}">
+              <div class="flex items-start justify-between gap-2">
+                <div class="font-bold text-slate-800 text-sm leading-snug">
+                  ${isOk ? "✅" : "❌"} ${entry.item.text}
+                </div>
+                <span class="shrink-0 text-[11px] font-extrabold px-2 py-0.5 rounded-full ${isTarget ? "bg-emerald-200 text-emerald-900" : "bg-rose-200 text-rose-900"}">
+                  ${actionHint}
+                </span>
+              </div>
+              <div class="text-xs text-slate-600 mt-1">
+                <span class="font-bold text-indigo-600">[${entry.item.category}]</span> ${entry.item.reason}
+              </div>
+            </div>
+          `;
+          listEl.insertAdjacentHTML("beforeend", cardHtml);
+        });
+      }
+    }
+
+    function toggleMute() {
+      sfx.init();
+      sfx.muted = !sfx.muted;
+      document.getElementById("btn-mute").textContent = sfx.muted ? "🔇" : "🔊";
+    }
+
+    function cycleCamera() {
+      cameraModeIdx = (cameraModeIdx + 1) % CAMERA_MODES.length;
+      document.getElementById("cam-label").textContent = CAMERA_MODES[cameraModeIdx].name;
+      camDragX = 0;
+      camDragY = 0;
+    }
+
+    function toggleSwipeControl() {
+      swipeEnabled = !swipeEnabled;
+      const btn = document.getElementById("btn-toggle-swipe");
+      const label = document.getElementById("swipe-status-label");
+      if (swipeEnabled) {
+        label.textContent = "ปัดหน้าจอ: เปิดใช้งาน";
+        btn.className = "btn-game flex-1 py-2 px-3 rounded-xl glass-dark border border-sky-400/50 text-sky-300 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow cursor-pointer";
+      } else {
+        label.textContent = "ปัดหน้าจอ: ปิด (ใช้ปุ่มกด)";
+        btn.className = "btn-game flex-1 py-2 px-3 rounded-xl glass-dark border border-slate-500/50 text-slate-400 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow cursor-pointer";
+      }
+    }
+
+    // =========================================================================
+    // 10. INPUT CONTROLS (KEYBOARD, TOUCH SWIPE, BUTTONS, MOUSE DRAG)
+    // =========================================================================
+    function moveLeft() {
+      if (gameState !== "PLAYING") return;
+      sfx.init();
+      if (currentLane > 0) {
+        currentLane--;
+        sfx.playLane();
+      }
+    }
+
+    function moveRight() {
+      if (gameState !== "PLAYING") return;
+      sfx.init();
+      if (currentLane < 2) {
+        currentLane++;
+        sfx.playLane();
+      }
+    }
+
+    function jump() {
+      if (gameState !== "PLAYING") return;
+      sfx.init();
+      if (!isJumping) {
+        isJumping = true;
+        playerVy = JUMP_FORCE;
+        sfx.playJump();
+      }
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "p" || e.key === "P" || e.key === "Escape") {
+        if (gameState === "PLAYING" || gameState === "PAUSED") {
+          togglePause();
+        }
+        return;
+      }
+      if (gameState !== "PLAYING") return;
+
+      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
+        moveLeft();
+      } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
+        moveRight();
+      } else if (e.key === "ArrowUp" || e.key === "w" || e.key === "W" || e.key === " ") {
+        e.preventDefault();
+        jump();
+      }
+    });
+
+    // Touch Buttons (touchstart + click for responsiveness without double-firing)
+    function bindActionBtn(id, fn) {
+      const el = document.getElementById(id);
+      let touched = false;
+      el.addEventListener("touchstart", (e) => {
+        e.preventDefault();
+        touched = true;
+        fn();
+      }, { passive: false });
+      el.addEventListener("click", (e) => {
+        if (!touched) fn();
+        touched = false;
+      });
+    }
+    bindActionBtn("touch-left", moveLeft);
+    bindActionBtn("touch-right", moveRight);
+    bindActionBtn("touch-jump", jump);
+
+    // Swipe Gestures & Camera Drag on Canvas
+    let touchStartX = 0;
+    let touchStartY = 0;
+    canvas.addEventListener("touchstart", (e) => {
+      if (e.touches.length > 0) {
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      }
+    }, { passive: true });
+
+    canvas.addEventListener("touchend", (e) => {
+      if (!swipeEnabled || gameState !== "PLAYING" || e.changedTouches.length === 0) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+      if (Math.abs(dx) > 25 || Math.abs(dy) > 25) {
+        if (Math.abs(dx) > Math.abs(dy)) {
+          if (dx < 0) moveLeft();
+          else moveRight();
+        } else if (dy < -25) {
+          jump();
+        }
+      }
+    }, { passive: true });
+
+    // Mouse drag for slight camera tilt
+    canvas.addEventListener("mousedown", (e) => {
+      isDraggingCam = true;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!isDraggingCam) return;
+      const dx = (e.clientX - dragStartX) / window.innerWidth;
+      const dy = (e.clientY - dragStartY) / window.innerHeight;
+      camDragX = THREE.MathUtils.clamp(-dx * 4.5, -2.5, 2.5);
+      camDragY = THREE.MathUtils.clamp(dy * 3.0, -1.2, 2.2);
+    });
+    window.addEventListener("mouseup", () => {
+      isDraggingCam = false;
+    });
+
+    // =========================================================================
+    // 11. COLLISION & DAMAGE HANDLING
+    // =========================================================================
+    function handleDamage(reasonToastItem = null, customMsg = null) {
+      if (invulnTimer > 0) return;
+
+      lives--;
+      combo = 0;
+      invulnTimer = 2.0; // 2 seconds invulnerability
+      shakeTimer = 0.35;
+
+      sfx.playHit();
+      spawnParticles(playerX, playerY + 1.0, 0, 0xef4444, 22);
+
+      // Screen Red Flash
+      const flash = document.getElementById("damage-flash");
+      flash.classList.remove("damage-flash-active");
+      void flash.offsetWidth; // trigger reflow
+      flash.classList.add("damage-flash-active");
+
+      if (reasonToastItem) {
+        showToast(false, reasonToastItem, customMsg);
+      }
+
+      updateHUD();
+
+      if (lives <= 0) {
+        triggerGameOver();
+      }
+    }
+
+    // =========================================================================
+    // 12. HYBRID 3D-TO-2D GIF PROJECTION UPDATE
+    // =========================================================================
+    const projVec = new THREE.Vector3();
+    function updateGifOverlay(time, tiltAngle) {
+      if (!gifLoaded) {
+        gifElement.style.display = "none";
+        return;
+      }
+
+      gifElement.style.display = "block";
+
+      // Project foot position in 3D world onto 2D screen
+      projVec.set(playerX, playerY, 0);
+      projVec.project(camera);
+
+      const screenX = (projVec.x * 0.5 + 0.5) * window.innerWidth;
+      const screenY = (-projVec.y * 0.5 + 0.5) * window.innerHeight;
+
+      // Scale sprite size based on camera distance
+      const dist = camera.position.distanceTo(new THREE.Vector3(playerX, playerY + 1, 0));
+      const baseHeight = THREE.MathUtils.clamp((1050 / dist) * (window.innerHeight / 800), 75, 195);
+
+      // Run bounce effect when on ground
+      const runBounce = isJumping ? 0 : Math.abs(Math.sin(time * 16)) * 6;
+
+      gifElement.style.height = `${baseHeight}px`;
+      gifElement.style.width = "auto";
+      gifElement.style.left = `${screenX}px`;
+      gifElement.style.top = `${screenY - runBounce}px`;
+      gifElement.style.transform = `translate(-50%, -94%) rotate(${-tiltAngle * 28}deg)`;
+
+      // Invulnerability blink
+      if (invulnTimer > 0) {
+        gifElement.style.opacity = Math.floor(invulnTimer * 16) % 2 === 0 ? "0.3" : "1.0";
+      } else {
+        gifElement.style.opacity = "1.0";
+      }
+    }
+
+    // =========================================================================
+    // 13. MAIN ANIMATION & GAME LOOP
+    // =========================================================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const rawDt = clock.getDelta();
+      const dt = Math.min(rawDt, 0.05); // Cap delta time
+      const elapsedTime = clock.elapsedTime;
+
+      if (gameState === "PLAYING" || gameState === "MENU") {
+        const activeSpeed = gameState === "PLAYING" ? speed : 14;
+
+        // 1. Scroll City Segments & Clouds
+        for (let i = 0; i < citySegments.length; i++) {
+          citySegments[i].position.z += activeSpeed * dt;
+          if (citySegments[i].position.z > SEGMENT_LENGTH) {
+            citySegments[i].position.z -= NUM_SEGMENTS * SEGMENT_LENGTH;
+          }
+        }
+
+        clouds.forEach(c => {
+          c.position.z += (activeSpeed * 0.18) * dt;
+          if (c.position.z > 20) c.position.z = -125;
+        });
+
+        // 2. Player Lane & Jump Physics
+        const targetX = LANES[currentLane];
+        const prevX = playerX;
+        playerX = THREE.MathUtils.lerp(playerX, targetX, Math.min(1, dt * 15));
+        const laneVelocityX = (playerX - prevX) / Math.max(dt, 0.001);
+        const tiltAngle = THREE.MathUtils.clamp(-laneVelocityX * 0.035, -0.35, 0.35);
+
+        if (isJumping) {
+          playerY += playerVy * dt;
+          playerVy += GRAVITY * dt;
+          if (playerY <= 0) {
+            playerY = 0;
+            playerVy = 0;
+            isJumping = false;
+          }
+        }
+
+        playerContainer.position.set(playerX, playerY, 0);
+        playerContainer.rotation.z = tiltAngle;
+
+        // Ground Shadow Scale & Opacity based on jump height
+        const shadowScale = THREE.MathUtils.clamp(1 - playerY * 0.14, 0.4, 1);
+        playerShadow.position.set(playerX, 0.03, 0);
+        playerShadow.scale.set(shadowScale, shadowScale, 1);
+        playerShadow.material.opacity = 0.38 * shadowScale;
+
+        // 3D Fallback Cat Animation
+        if (!gifLoaded && player3DGroup) {
+          const runFreq = 16;
+          if (isJumping) {
+            catLeftLeg.rotation.x = 0.6;
+            catRightLeg.rotation.x = -0.5;
+            catLeftArm.rotation.x = -0.8;
+            catRightArm.rotation.x = -0.8;
+          } else {
+            catLeftLeg.rotation.x = Math.sin(elapsedTime * runFreq) * 0.75;
+            catRightLeg.rotation.x = -Math.sin(elapsedTime * runFreq) * 0.75;
+            catLeftArm.rotation.x = -Math.sin(elapsedTime * runFreq) * 0.65;
+            catRightArm.rotation.x = Math.sin(elapsedTime * runFreq) * 0.65;
+            player3DGroup.position.y = Math.abs(Math.sin(elapsedTime * runFreq)) * 0.12;
+          }
+          catTail.rotation.z = Math.sin(elapsedTime * 10) * 0.35;
+
+          if (invulnTimer > 0) {
+            player3DGroup.visible = Math.floor(invulnTimer * 16) % 2 === 0;
+          } else {
+            player3DGroup.visible = true;
+          }
+        }
+
+        // 3. Gameplay Updates (Only when PLAYING)
+        if (gameState === "PLAYING") {
+          const diffCfg = DIFFICULTIES[currentDifficulty];
+          const stg = STAGES[currentStage];
+
+          distanceTraveled += activeSpeed * dt;
+          // Gradually ramp speed based on selected difficulty
+          speed = Math.min(diffCfg.maxSpeed, diffCfg.startSpeed + distanceTraveled * diffCfg.rampRate);
+
+          if (invulnTimer > 0) invulnTimer = Math.max(0, invulnTimer - dt);
+          if (toastTimer > 0) {
+            toastTimer -= dt;
+            if (toastTimer <= 0) {
+              const toast = document.getElementById("edu-toast");
+              toast.classList.add("-translate-y-4", "opacity-0");
+              toast.classList.remove("translate-y-0", "opacity-100");
+            }
+          }
+
+          // Spawn New Waves using difficulty waveSpacing
+          nextWaveZ += activeSpeed * dt;
+          if (nextWaveZ >= -95) {
+            spawnWave(nextWaveZ - diffCfg.waveSpacing);
+            nextWaveZ -= diffCfg.waveSpacing;
+          }
+
+          // Move & Check Collision with Entities
+          for (let i = activeEntities.length - 1; i >= 0; i--) {
+            const ent = activeEntities[i];
+            ent.z += activeSpeed * dt;
+            ent.mesh.position.z = ent.z;
+
+            if (ent.type === "card") {
+              ent.board.position.y = 1.65 + Math.sin(elapsedTime * 4 + ent.phase) * 0.14;
+              ent.ring.rotation.z += dt * 2.2;
+            } else if (ent.type === "coin") {
+              ent.mesh.rotation.y += dt * 3.8;
+            }
+
+            // Collision Detection
+            if (!ent.collected && Math.abs(ent.z) < 1.15 && Math.abs(playerX - LANES[ent.lane]) < 0.95) {
+              if (ent.type === "coin") {
+                ent.collected = true;
+                ent.mesh.visible = false;
+                coins++;
+                score += 20;
+                sfx.playCoin();
+                spawnParticles(LANES[ent.lane], 1.1, ent.z, 0xfacc15, 10);
+                updateHUD();
+              } else if (ent.type === "card") {
+                ent.collected = true;
+                ent.mesh.visible = false;
+
+                if (ent.data.type === stg.collectType) {
+                  // Correct! Collected Stage Target
+                  combo++;
+                  correctCount++;
+                  const mult = Math.min(combo, 5);
+                  const pts = 100 * mult;
+                  score += pts;
+                  sfx.playCorrect(combo);
+                  spawnParticles(LANES[ent.lane], 1.6, ent.z, 0x22c55e, 18);
+                  showToast(true, ent.data, `✅ เก็บถูก! +${pts} คะแนน (${stg.collectLabel})`);
+                  runHistory.unshift({ item: ent.data, correct: true });
+                  updateHUD();
+
+                  // Check Stage Clear Milestone (10 cards)
+                  if (correctCount === stg.goalCount && !stage1ClearPromptShown) {
+                    stage1ClearPromptShown = true;
+                    triggerGameOver(true);
+                    return;
+                  }
+                } else {
+                  // Wrong! Hit the opposite economic condition
+                  runHistory.unshift({ item: ent.data, correct: false });
+                  handleDamage(ent.data, `❌ หลบไม่พ้น! นี่คือ "${stg.dodgeLabel}"`);
+                }
+              } else if (ent.type === "barrier") {
+                // Can jump over barrier (playerY > 0.85 clears it)
+                if (playerY < 0.85) {
+                  ent.collected = true;
+                  handleDamage({
+                    text: "ชนรั้วกั้นถนน!",
+                    category: "อุปสรรคในตลาด",
+                    reason: "กดปุ่มกระโดด (W / Space / ปัดขึ้น) เพื่อข้ามรั้วกั้นสีเหลือง-ดำ"
+                  }, "💥 ชนรั้วกั้นถนน! กดกระโดดข้ามได้นะ");
+                }
+              } else if (ent.type === "car") {
+                // Cannot jump over car
+                if (Math.abs(ent.z) < 1.75) {
+                  ent.collected = true;
+                  handleDamage({
+                    text: "ชนรถยนต์ในเลน!",
+                    category: "อุปสรรคในตลาด",
+                    reason: "รถยนต์คันใหญ่กระโดดข้ามไม่ได้ ต้องสลับเลนซ้าย-ขวาเพื่อหลบเท่านั้น"
+                  }, "🚗 ชนรถยนต์! ต้องสลับเลนหลบเท่านั้น");
+                }
+              }
+            }
+
+            // Remove passed entities
+            if (ent.z > 14) {
+              scene.remove(ent.mesh);
+              activeEntities.splice(i, 1);
+            }
+          }
+
+          // Update Particles
+          for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.life -= dt;
+            p.mesh.position.x += p.vx * dt;
+            p.mesh.position.y += p.vy * dt;
+            p.mesh.position.z += p.vz * dt;
+            p.vy += GRAVITY * 0.4 * dt;
+            p.mesh.scale.setScalar(Math.max(0.01, p.life * 1.8));
+            if (p.life <= 0) {
+              scene.remove(p.mesh);
+              particles.splice(i, 1);
+            }
+          }
+        }
+
+        // 4. Camera Position & Shake
+        const camCfg = CAMERA_MODES[cameraModeIdx];
+        let targetCamX = playerX * 0.45 + camDragX;
+        let targetCamY = camCfg.pos.y + camDragY;
+        let targetCamZ = camCfg.pos.z;
+
+        if (shakeTimer > 0) {
+          shakeTimer -= dt;
+          targetCamX += (Math.random() - 0.5) * 0.65;
+          targetCamY += (Math.random() - 0.5) * 0.65;
+        }
+
+        camera.position.x = THREE.MathUtils.lerp(camera.position.x, targetCamX, Math.min(1, dt * 8));
+        camera.position.y = THREE.MathUtils.lerp(camera.position.y, targetCamY, Math.min(1, dt * 8));
+        camera.position.z = THREE.MathUtils.lerp(camera.position.z, targetCamZ, Math.min(1, dt * 8));
+        camera.lookAt(playerX * 0.3, camCfg.lookY, -8);
+
+        // 5. Sync 2D GIF Overlay with 3D Player
+        updateGifOverlay(elapsedTime, tiltAngle);
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    // Handle Window Resize
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Initialize UI & Start Render Loop
+    updateHUD();
+    setStage(1);
+    setDifficulty("easy");
+    setTheme("day");
+    setGameMode("challenge");
+    animate();
+  </script>
+</body>
+</html>
